@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { assetPaths, isStaleBuild, checkForNewBuild } from '../src/lib/pwa.js'
-import { isFutureJwtError, readWithJwtRecovery, JWT_CLOCK_USER_MESSAGE } from '../src/lib/jwt-recovery.js'
+import { readAfterLogin, isFutureJwtError, readWithJwtRecovery, JWT_CLOCK_USER_MESSAGE } from '../src/lib/jwt-recovery.js'
 
 const root = new URL('../', import.meta.url)
 const sw = readFileSync(new URL('public/sw.js', root), 'utf8')
@@ -95,4 +95,20 @@ test('sw.js: cache solo dello stesso sito, push mantenute, nessun dato Supabase'
   assert.match(sw, /addEventListener\('notificationclick'/)
   assert.match(sw, /request\.mode === 'navigate'/)
   assert.doesNotMatch(sw, /supabase\.co/i)
+})
+
+test('il contesto attende lo stesso token solo per un anticipo di orario', async () => {
+  let calls = 0
+  const waits = []
+  const future = new Error('JWT issued at future')
+  const wait = async (ms) => waits.push(ms)
+  const result = await readAfterLogin(async () => {
+    if (++calls < 3) throw future
+    return 'hotel'
+  }, wait)
+  assert.equal(result, 'hotel')
+  assert.deepEqual(waits, [750, 1500])
+  await assert.rejects(readAfterLogin(async () => { throw future }, wait), { message: JWT_CLOCK_USER_MESSAGE })
+  const denied = new Error('Accesso negato')
+  await assert.rejects(readAfterLogin(async () => { throw denied }, () => assert.fail()), denied)
 })

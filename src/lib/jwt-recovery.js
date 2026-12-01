@@ -34,3 +34,17 @@ export async function readWithJwtRecovery(read, refresh = defaultRefresh) {
     return read()
   }
 }
+
+// Subito dopo il PIN la sessione è nuova: lascia al server di lettura il tempo di
+// riconoscerla. Rinnovarla qui produrrebbe un altro token appena emesso.
+export async function readAfterLogin(read, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+  for (const delay of [0, 750, 1500, 3000]) {
+    if (delay) await wait(delay)
+    try {
+      return await read()
+    } catch (error) {
+      if (!isFutureJwtError(error)) throw error
+      if (delay === 3000) throw new Error(JWT_CLOCK_USER_MESSAGE, { cause: error })
+    }
+  }
+}

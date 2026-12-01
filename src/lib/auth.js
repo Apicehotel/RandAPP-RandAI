@@ -1,4 +1,5 @@
 import { supabase, functionsUrl, publicKey } from './supabase.js'
+import { isFutureJwtError, readAfterLogin } from './jwt-recovery.js'
 import { logError } from './errorlog.js'
 import { HOTELS } from './hotels.js'
 import { fail, isNetworkError } from './outbox.js'
@@ -70,7 +71,7 @@ export async function loginAdminPin({ pin, preferredHotel = null }) {
   if (!access_token || !refresh_token) throw new Error('Sessione non disponibile')
   const { error } = await supabase.auth.setSession({ access_token, refresh_token })
   if (error) throw new Error('Sessione non valida. Riprova.')
-  const mine = await listMyHotels()
+  const mine = await readAfterLogin(listMyHotels)
   const first = mine.find((m) => m.hotel_id === preferredHotel) || mine[0]
   const ctx = first ? await loadContext(first.hotel_id) : null
   if (!ctx) throw new Error('Accesso amministratore non disponibile')
@@ -93,6 +94,7 @@ async function loadContextOnline(hotelId) {
   const { data: userData, error: userError } = await supabase.auth.getUser()
   const user = userData?.user
   if (!user) {
+    if (isFutureJwtError(userError)) throw userError
     if (userError && isNetworkError(userError)) throw fail('Server non raggiungibile', userError)
     return null
   }
@@ -130,7 +132,7 @@ async function loadContextOnline(hotelId) {
 
 export async function loadContext(hotelId) {
   try {
-    const ctx = await loadContextOnline(hotelId)
+    const ctx = await readAfterLogin(() => loadContextOnline(hotelId))
     if (ctx) { claimCache(ctx.userId); saveContext(ctx) }
     return ctx
   } catch (e) {
@@ -146,7 +148,8 @@ export const canResumeOffline = () => globalThis.navigator?.onLine === false && 
 
 // Le strutture a cui l'utente collegato ha accesso (per cambiare struttura senza rifare il PIN).
 export async function listMyHotels() {
-  const { data: userData } = await supabase.auth.getUser()
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (isFutureJwtError(userError)) throw userError
   const user = userData?.user
   if (!user) return []
   const { data, error } = await supabase
@@ -154,6 +157,7 @@ export async function listMyHotels() {
     .select('hotel_id, role')
     .eq('auth_user_id', user.id)
     .eq('active', true)
+  if (isFutureJwtError(error)) throw error
   if (error) throw new Error('Impossibile caricare le strutture')
   return data || []
 }
