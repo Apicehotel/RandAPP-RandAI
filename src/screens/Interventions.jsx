@@ -23,13 +23,17 @@ export const InterventionBadge = ({ status }) => (
   <Badge kind={status}>{interventionStatusLabel(status)}</Badge>
 )
 
-export function InterventionCard({ item }) {
+export function InterventionCard({ item, userId }) {
+  const assigned = userId && (item.assigned_to === userId || item.assignee_ids?.includes(userId))
+  const progress = roomsProgress(item)
   return (
     <a className="card issue" href={`#/interventions/${item.id}`}>
       <div className="row">
         <span className="title">{item.title}</span>
         <InterventionBadge status={item.status} />
       </div>
+      {assigned && <strong>Assegnato a te</strong>}
+      {progress.total > 0 && <span className="muted">Camere fatte: {progress.done}/{progress.total}</span>}
       <div className="row muted">
         <span>{interventionWhere(item) || 'Intervento'}</span>
         <span>{item.scheduled_at ? `Programmato ${formatDate(item.scheduled_at)}` : `Creato ${formatDate(item.created_at)}`}</span>
@@ -67,7 +71,7 @@ export function InterventionList({ ctx }) {
       {error && <Button onClick={reload}>Riprova</Button>}
 
       <div className="list">
-        {visible.map((item) => <InterventionCard key={item.id} item={item} />)}
+        {visible.map((item) => <InterventionCard key={item.id} item={item} userId={ctx.userId} />)}
         {data && visible.length === 0 && <div className="card muted">Nessun intervento in questo filtro.</div>}
       </div>
     </div>

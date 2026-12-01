@@ -58,6 +58,18 @@ export function summarize(issues) {
   }
 }
 
+// Ricerca locale anche sulle righe in attesa di invio, prive di alcuni campi del server.
+export function searchIssues(rows, query, urgency, category) {
+  const words = query.trim().toLocaleLowerCase('it').split(/\s+/).filter(Boolean)
+  return rows.filter((row) => {
+    if (urgency && row.urgency !== urgency) return false
+    if (category && row.category !== category) return false
+    if (!words.length) return true
+    const text = [row.room, row.title, row.description, row.category].join(' ').toLocaleLowerCase('it')
+    return words.every((word) => text.includes(word))
+  })
+}
+
 export function filterByStatus(issues, status) {
   if (!status || status === 'tutte') return issues
   return issues.filter((i) => i.status === status)

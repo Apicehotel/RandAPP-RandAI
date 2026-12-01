@@ -98,7 +98,7 @@ export default function Operations({ ctx }) {
             <div className="card muted">Nessun intervento aperto.</div>
           ) : (
             <div className="list">
-              {topInterventions.map((item) => <InterventionCard key={item.id} item={item} />)}
+              {topInterventions.map((item) => <InterventionCard key={item.id} item={item} userId={ctx.userId} />)}
             </div>
           )}
         </>
