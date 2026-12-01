@@ -477,6 +477,9 @@ a.btn, .hub-link, .card.issue, a.card, .drawer a, nav a { color: inherit; }
 .login-brand h1 { margin: 6px 0 0; font-size: clamp(2rem, 9vw, 2.6rem); letter-spacing: -0.04em; line-height: 1; }
 .login-card { padding: calc(var(--gap) * 1.5); border-radius: calc(var(--radius) * 1.5); gap: var(--gap); }
 .login-card header h2 { margin: 0; font-size: 1.5rem; }
+@media (pointer: coarse) {
+  .login-card .input { font-size: max(16px, var(--fs)); }
+}
 .login-card .pin-input { text-align: center; font-size: 1.4rem; letter-spacing: 0.5em; }
 .login-divider { display: flex; align-items: center; gap: var(--gap); color: var(--text-2); font-size: var(--fs-sm); }
 .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }

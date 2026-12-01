@@ -21,6 +21,7 @@ RandApp prende il posto di `Apicehotel-Manutenzione` / HotelGio / Multihotel. No
 **Passi proposti per il passaggio** (data da fissare): (a) costruire e provare la ricezione WhatsApp; (b) prova generale con un numero di prova; (c) giorno X: congelare la vecchia app, ultima `legacy-sync`, `cron.unschedule`, spegnere i job della vecchia app, cambiare il webhook dei 3 numeri, comunicare agli utenti; (d) piano di ritorno: riattivare il webhook vecchio e i job (nessun dato della vecchia app viene cancellato).
 
 ## Fatto
+- 2026-12-01 — Codex: il login visualizza anche gli username esatti diversi dal nome e ignora le risposte di ricerche superate. Su touch il nome usa almeno 16 px anche nel layout Piccolo; alla scelta del nome il focus passa una sola volta al PIN.
 - 2026-12-01 — Riprese da HotelGiò la ricerca e i filtri segnalazioni, l’assegnazione personale e le camere fatte nelle schede intervento. Verifica su dispositivo reale ancora da eseguire.
 - 2026-12-01 — Codex: corretto il dettaglio segnalazione con eventi tecnici nulli, aggiunto il nuovo tentativo per foto ed eventi e rimossa dalla cache la miniatura assente. Da verificare su iPhone con una sessione reale.
 - 2026-11-27 — Codex: branch `codex/fix-runtime-session-20261127`: protezione cronologia da null, isolamento schermate per rotta/utente/hotel, gestione errori contesto e rinnovo JWT concorrente, limite client 300 camere, diagnostica e hotel del registro, ricerca senza null. CI e verifica DB/sessioni reali ancora da completare; nessuna migrazione o deploy produzione.
