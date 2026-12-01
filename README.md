@@ -336,4 +336,4 @@ Twilio chiama la funzione a ogni messaggio ricevuto sul numero di una struttura.
 - Un intervento può avere fino a **300 camere** (vincolo `interventions_rooms_check`, migrazione `0038`; prima 60). Se il salvataggio fallisce, l'app dice la causa: troppe camere, permessi o sessione, assegnatario non valido, oppure il codice dell'errore.
 
 ### Recupero errori schermata
-Un errore nel contenuto della schermata consente di riprovare o tornare alla Home senza bloccare la navigazione. La cronologia tollera eventi non ancora caricati. Il modulo interventi limita la selezione a 300 camere; la migrazione 0038 è documentata in STANDARD.
+Un errore nel contenuto della schermata consente di riprovare o tornare alla Home senza bloccare la navigazione. La cronologia tollera eventi non ancora caricati o nulli. Se il caricamento delle foto o degli eventi del tecnico fallisce, puoi riprovare dalla segnalazione aperta. Il modulo interventi limita la selezione a 300 camere; la migrazione 0038 è documentata in STANDARD.
