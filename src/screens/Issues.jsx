@@ -349,8 +349,8 @@ export function IssueDetail({ ctx, id }) {
   const canUpdate = can(ctx.permissions, PERM.ISSUES_UPDATE)
   const canMakeIntervention = can(ctx.permissions, PERM.INTERVENTIONS_CREATE)
   const { data: linked } = useAsync(() => listInterventionsForIssue(ctx.hotelId, id), [ctx.hotelId, id])
-  const { data: techEvents } = useAsync(() => listTechnicianEvents(ctx.hotelId, id).catch(() => []), [ctx.hotelId, id])
-  const { data: photos, reload: reloadPhotos } = useAsync(() => listIssuePhotos(ctx.hotelId, id), [ctx.hotelId, id])
+  const { data: techEvents, error: eventsError, reload: reloadEvents } = useAsync(() => listTechnicianEvents(ctx.hotelId, id), [ctx.hotelId, id])
+  const { data: photos, error: photosError, reload: reloadPhotos } = useAsync(() => listIssuePhotos(ctx.hotelId, id), [ctx.hotelId, id])
 
   const change = async (status) => {
     setBusy(true)
@@ -390,7 +390,7 @@ export function IssueDetail({ ctx, id }) {
         {issue.part_needed && issue.status === 'attesa_pezzo' && <div className="muted">Pezzo in attesa: {issue.part_needed}</div>}
       </div>
 
-      {issue.status !== 'completata' && (techEvents || []).some((e) => e.kind === 'completion_requested') && (
+      {issue.status !== 'completata' && Array.isArray(techEvents) && techEvents.some((e) => e?.kind === 'completion_requested') && (
         <div className="card" role="status"><strong>Il tecnico ha comunicato la fine dell'intervento.</strong> Controlla e chiudi la segnalazione con «Lavoro svolto».</div>
       )}
 
@@ -417,16 +417,19 @@ export function IssueDetail({ ctx, id }) {
       )}
 
       <Timeline issue={issue} techEvents={techEvents} />
+      {eventsError && <div className="card"><ErrorText>{eventsError}</ErrorText><Button onClick={reloadEvents}>Riprova eventi tecnico</Button></div>}
 
-      {(canUpdate || (photos && photos.length > 0)) && (
+      {(canUpdate || photosError || (photos && photos.length > 0)) && (
         <div className="card stack">
           <h2>Foto</h2>
-          <div className="photo-pair">
+          {photosError ? (
+            <><ErrorText>{photosError}</ErrorText><Button onClick={reloadPhotos}>Riprova foto</Button></>
+          ) : <div className="photo-pair">
             {['prima', 'dopo'].map((kind) => (
               <PhotoSlot key={kind} kind={kind} photo={(photos || []).find((f) => f.kind === kind)} loaded={!!photos}
                 canAdd={canUpdate} hotelId={ctx.hotelId} issueId={id} onAdded={reloadPhotos} />
             ))}
-          </div>
+          </div>}
         </div>
       )}
 

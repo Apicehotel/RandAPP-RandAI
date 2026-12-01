@@ -102,6 +102,7 @@ export function getIssueThumb(hotelId, issueId) {
       .maybeSingle()
       .then(({ data, error }) => {
         if (error) throw new Error('Impossibile caricare la foto')
+        if (!data?.data_url) thumbCache.delete(key)
         return data?.data_url || null
       })
       .catch((e) => { thumbCache.delete(key); throw e }))
