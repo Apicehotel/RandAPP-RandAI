@@ -13,12 +13,11 @@ export const ADMIN_INTENT_KEY = 'randapp.adminIntent'
 const PIN_LENGTH = 4
 const ADMIN_PIN_LENGTH = 6
 const MIN_QUERY = 2
-const norm = (s) => String(s || '').trim().toLocaleLowerCase('it')
 
 // Schermata unica come nella vecchia app: Utente + PIN (4 cifre, entra da solo), poi — se hai più strutture — la scelta della struttura.
 export default function Login({ initialHotel, onLoggedIn }) {
   const [query, setQuery] = useState('')
-  const [users, setUsers] = useState([])
+  const [result, setResult] = useState(null)
   const [searching, setSearching] = useState(false)
   const [user, setUser] = useState(null)
   const [open, setOpen] = useState(false)
@@ -36,17 +35,18 @@ export default function Login({ initialHotel, onLoggedIn }) {
 
   // Ricerca nome con piccola attesa, per non chiamare il server a ogni lettera.
   useEffect(() => {
-    if (user || query.trim().length < MIN_QUERY) {
-      if (!user) setUsers([])
+    setResult(null)
+    if (adminMode || user || query.trim().length < MIN_QUERY) {
+      setSearching(false)
       return undefined
     }
     let cancelled = false
+    setSearching(true)
     const timer = setTimeout(async () => {
-      setSearching(true)
       setError('')
       try {
         const found = await searchUsersAcrossHotels(query.trim())
-        if (!cancelled) setUsers(found)
+        if (!cancelled) setResult({ query, users: found })
       } catch (e) {
         if (!cancelled) setError(e.message)
       } finally {
@@ -54,16 +54,16 @@ export default function Login({ initialHotel, onLoggedIn }) {
       }
     }, 300)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [query, user])
+  }, [query, user, adminMode])
 
-  const suggestions = user ? [] : users.filter((u) => norm(u.name).startsWith(norm(query))).slice(0, 6)
+  const suggestions = !user && result?.query === query ? result.users : []
 
   const pick = (u) => {
     setUser(u)
     setQuery(u.name)
     setOpen(false)
     setError('')
-    setTimeout(() => pinRef.current?.focus(), 0)
+    pinRef.current?.focus({ preventScroll: true })
   }
 
   // Impostazioni: solo PIN amministratore (6 cifre), come la vecchia app.
@@ -198,7 +198,7 @@ export default function Login({ initialHotel, onLoggedIn }) {
                 <ul className="suggest" data-testid="login-suggestions">
                   {suggestions.map((u) => (
                     <li key={u.id}>
-                      <button type="button" onMouseDown={(ev) => { ev.preventDefault(); pick(u) }} onClick={() => pick(u)}>
+                      <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => pick(u)}>
                         <b>{u.name}</b>
                       </button>
                     </li>
@@ -206,7 +206,7 @@ export default function Login({ initialHotel, onLoggedIn }) {
                 </ul>
               )}
             </div>
-            {!searching && !user && query.trim().length >= MIN_QUERY && users.length === 0 && !error && (
+            {!searching && !user && query.trim().length >= MIN_QUERY && result?.query === query && suggestions.length === 0 && !error && (
               <small className="muted">Nessun utente trovato.</small>
             )}
           </Field>}
