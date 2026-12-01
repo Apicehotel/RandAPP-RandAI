@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sortByPriority, workQueue, summarize, filterByStatus } from '../src/lib/queue.js'
+import { sortByPriority, workQueue, summarize, searchIssues, filterByStatus } from '../src/lib/queue.js'
 
 const issue = (id, urgency, status, created_at) => ({ id, urgency, status, created_at })
 
@@ -56,4 +56,14 @@ test('statistiche Operatività: aperte, urgenti, fatte oggi', () => {
     { status: 'fatto', completed_at: at('2026-11-01') },
   ]
   assert.deepEqual(interventionStats(items, '2026-11-04'), { open: 2, running: 1, done: 1 })
+})
+
+test('ricerca combinata per camera, testo, categoria e urgenza anche su righe offline', () => {
+  const row = { room: '204', title: 'Rubinetto', category: 'Idraulica', urgency: 'alta' }
+  const rows = [row, { title: 'Luce', description: 'Lampada rotta' }]
+  assert.deepEqual(searchIssues(rows, ' RUBIN  204 ', 'alta', 'Idraulica'), [row])
+  assert.deepEqual(searchIssues(rows, '204', 'bassa', ''), [])
+  assert.deepEqual(searchIssues(rows, '', '', 'Arredi'), [])
+  assert.deepEqual(searchIssues(rows, 'lampada', '', ''), [rows[1]])
+  assert.deepEqual(searchIssues(rows, '', '', ''), rows)
 })

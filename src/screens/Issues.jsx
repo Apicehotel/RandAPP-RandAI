@@ -11,20 +11,27 @@ import { listTechnicians } from '../data/technicians.js'
 import { revokeTechnicianLinks, createTechnicianLink, technicianLinkUrl, listTechnicianEvents } from '../data/technician-links.js'
 import { technicianWaLink } from '../lib/technician-wa.js'
 import { issueTimeline, formatArrival } from '../lib/issue-timeline.js'
-import { STATUSES, CATEGORIES, URGENCIES, filterByStatus, sortByPriority } from '../lib/queue.js'
+import { STATUSES, CATEGORIES, URGENCIES, filterByStatus, searchIssues, sortByPriority } from '../lib/queue.js'
 import { StatRow } from '../ui/hub.jsx'
 import { issueStats } from '../lib/queue.js'
 import { todayIso } from '../lib/planning.js'
 import { Badge, Button, Icon, ErrorText, Spinner, UrgencyBadge, StatusBadge, formatDate } from '../ui/kit.jsx'
 
 export function IssueList({ ctx }) {
+  const [query, setQuery] = useState('')
+  const [urgency, setUrgency] = useState('')
+  const [category, setCategory] = useState('')
   const [status, setStatus] = useState('da_fare')
   const { data, error, loading, reload } = useAsync(() => listIssues(ctx.hotelId), [ctx.hotelId])
 
-  const visible = sortByPriority(filterByStatus(data || [], status))
-  // Segnalazioni scritte senza rete e non ancora arrivate al server (nuove, quindi «da fare»).
-  const waiting = usePending(ctx).filter((e) => e.kind === 'issue.create' && e.hotelId === ctx.hotelId && e.status === 'pending')
-    .map((e) => e.payload.row).filter(() => status === 'da_fare' || status === 'tutte')
+  const matches = searchIssues(data || [], query, urgency, category)
+  const visible = sortByPriority(filterByStatus(matches, status))
+  const pending = usePending(ctx)
+    .filter((e) => e.kind === 'issue.create' && e.hotelId === ctx.hotelId && e.status === 'pending')
+    .map((e) => e.payload.row)
+  const localMatches = searchIssues(pending, query, urgency, category)
+  const waitingFor = (id) => id === 'da_fare' || id === 'tutte' ? localMatches : []
+  const waiting = waitingFor(status)
 
   return (
     <div className="page">
@@ -37,10 +44,21 @@ export function IssueList({ ctx }) {
 
       {data && (() => { const st = issueStats(data, todayIso()); return <StatRow stats={[{ value: st.open, label: 'Aperte' }, { value: st.urgent, label: 'Urgenti', tone: 'warn' }, { value: st.done, label: 'Fatte oggi', tone: 'ok' }]} /> })()}
 
+      <input className="input" type="search" aria-label="Cerca segnalazioni" placeholder="Cerca camera, zona o problema…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="two">
+        <select className="input" aria-label="Filtra per urgenza" value={urgency} onChange={(e) => setUrgency(e.target.value)}>
+          <option value="">Tutte le urgenze</option>
+          {URGENCIES.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+        </select>
+        <select className="input" aria-label="Filtra per categoria" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">Tutte le categorie</option>
+          {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </div>
       <div className="chips" role="group" aria-label="Filtro stato">
         {[...STATUSES, { id: 'tutte', label: 'Tutte' }].map((s) => (
           <button key={s.id} className="chip" aria-pressed={status === s.id} onClick={() => setStatus(s.id)}>
-            {s.label}{data ? ` ${filterByStatus(data, s.id).length}` : ''}
+            {s.label}{data || localMatches.length ? ` ${filterByStatus(matches, s.id).length + waitingFor(s.id).length}` : ''}
           </button>
         ))}
       </div>
@@ -77,7 +95,7 @@ export function IssueList({ ctx }) {
             {issue.photo_count > 0 && <IssueThumb hotelId={ctx.hotelId} issueId={issue.id} />}
           </a>
         ))}
-        {data && visible.length === 0 && waiting.length === 0 && <div className="card muted">Nessuna segnalazione in questo stato.</div>}
+        {data && visible.length === 0 && waiting.length === 0 && <div className="card muted">Nessuna segnalazione con questi filtri.</div>}
       </div>
     </div>
   )
