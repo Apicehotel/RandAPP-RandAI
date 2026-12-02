@@ -20,6 +20,12 @@ test('index.html collega manifest e icone', () => {
   assert.ok(existsSync(new URL('public/icons/apple-touch-icon.png', root)))
 })
 
+test('su iPhone la pagina passa sotto notch e barra di stato (viewport-fit=cover + barra traslucida)', () => {
+  assert.match(html, /viewport-fit=cover/)
+  assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/)
+  assert.match(html, /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/)
+})
+
 test('ogni struttura ha il suo logo nel progetto', () => {
   const src = readFileSync(new URL('src/lib/hotels.js', root), 'utf8')
   for (const id of ['hotelgio', 'chocohotel', 'brigantino']) {
