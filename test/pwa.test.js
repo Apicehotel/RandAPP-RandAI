@@ -22,6 +22,7 @@ test('index.html collega manifest e icone', () => {
 
 test('su iPhone la pagina passa sotto notch e barra di stato (viewport-fit=cover + barra traslucida)', () => {
   assert.match(html, /viewport-fit=cover/)
+  assert.match(html, /initial-scale=1, maximum-scale=1/)
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/)
   assert.match(html, /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/)
 })
