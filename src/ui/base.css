@@ -538,6 +538,8 @@ body {
   backdrop-filter: var(--blur);
 }
 .shell-top { border-bottom-color: var(--glass-line); }
+/* La barra alta non ha nulla che scorra sotto: niente sfocatura (su iPhone installato rendeva sfocati logo, campanella e avatar). */
+.shell-top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-strong); }
 .drawer, .picker { border-color: var(--glass-line); }
 .drawer-head, .drawer-foot { border-color: var(--glass-line); }
 
