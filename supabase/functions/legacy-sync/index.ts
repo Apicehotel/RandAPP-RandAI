@@ -160,6 +160,8 @@ async function syncPhotos(legacy: ReturnType<typeof postgres>) {
 
 Deno.serve(async (req) => {
   let legacy: ReturnType<typeof postgres> | null = null;
+  let stage = "configurazione";
+  const started = Date.now();
   try {
     if (req.method !== "POST") return json({ ok: false, error: "Metodo non consentito" }, 405);
     const provided = req.headers.get("x-sync-secret");
@@ -167,19 +169,34 @@ Deno.serve(async (req) => {
     if (!provided || !expected || !sameSecret(provided, expected)) return json({ ok: false, error: "Non autorizzato" }, 401);
 
     const [pwd, host, ref] = await Promise.all([secret("legacy_db_password"), secret("legacy_db_host"), secret("legacy_project_ref")]);
-    if (!pwd || !host || !ref) return json({ ok: false, error: "Collegamento alla vecchia app non configurato" }, 500);
+    if (!pwd || !host || !ref) {
+      console.error("legacy-sync: configurazione incompleta");
+      return json({ ok: false, error: "Collegamento alla vecchia app non configurato" }, 500);
+    }
 
     legacy = postgres({
       host, port: 5432, database: "postgres", username: `randapp_reader.${ref}`, password: pwd,
       ssl: "require", prepare: false, max: 1, connect_timeout: 10, idle_timeout: 10,
     });
+    stage = "issues";
     const issues = await syncIssues(legacy);
+    stage = "photos";
     const photos = await syncPhotos(legacy);
+    stage = "interventions";
     const interventions = await syncInterventions(legacy, local);
+    stage = "works";
     const works = await syncWorks(legacy, local);
+    stage = "bookings";
     const bookings = await syncBookings(legacy, local);
-    return json({ ok: true, issues, photos, interventions, works, bookings });
+    const partial = bookings.conflicts > 0;
+    const counts = { issues, photos, interventions, works, bookings };
+    // Solo contatori: niente nomi di clienti, sale o identificativi nei log.
+    const result = JSON.stringify({ partial, elapsedMs: Date.now() - started, ...counts });
+    if (partial) console.warn("legacy-sync: esito parziale", result);
+    else console.info("legacy-sync: completata", result);
+    return json({ ok: true, partial, ...counts });
   } catch (e) {
+    console.error("legacy-sync: errore", JSON.stringify({ stage, elapsedMs: Date.now() - started }));
     return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
   } finally {
     if (legacy) await legacy.end({ timeout: 2 }).catch(() => {});
