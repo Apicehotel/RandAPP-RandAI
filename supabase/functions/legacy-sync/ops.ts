@@ -179,8 +179,8 @@ export async function syncWorks(legacy: Sql, local: Sql) {
 const SHIFT: Record<string, string> = { tutto_giorno: "giornata", mattina: "mattina", pomeriggio: "pomeriggio", sera: "sera" };
 
 export async function syncBookings(legacy: Sql, local: Sql) {
-  const rows = await legacy`select id, sala, data, turno, cliente, note, creato_da, creato_il from public.prenotazioni_sale order by data`;
-  const payload = JSON.stringify(rows.flatMap((r) => {
+  const rows = await legacy`select id, sala, data, turno, cliente, note, creato_da, creato_il from public.prenotazioni_sale order by data, id`;
+  const payload = rows.flatMap((r) => {
     const room = clean(r.sala, 60);
     const d = day(r.data);
     if (!room || !d) return [];
@@ -189,10 +189,11 @@ export async function syncBookings(legacy: Sql, local: Sql) {
       shift: SHIFT[String(r.turno ?? "")] ?? "giornata", notes: String(r.note ?? "").trim().slice(0, 2000) || null,
       created_by_name: clean(r.creato_da, 80), created_at: iso(r.creato_il),
     }];
-  }));
-  const res = await local`
+  });
+  const writeBatch = async (batch: typeof payload) => {
+    const res = await local`
     with src as (
-      select * from jsonb_to_recordset(${payload}::text::jsonb) as r(
+      select * from jsonb_to_recordset(${JSON.stringify(batch)}::text::jsonb) as r(
         legacy_id uuid, room text, client text, day date, shift text, notes text, created_by_name text, created_at timestamptz)
     ), up as (
       insert into randapp.sale_bookings (hotel_id, legacy_id, room, client, date_from, date_to, shift, notes, created_by,
@@ -213,5 +214,29 @@ export async function syncBookings(legacy: Sql, local: Sql) {
       returning (xmax = 0) as inserted
     )
     select count(*) filter (where inserted) as inserted, count(*) filter (where not inserted) as updated from up`;
-  return { read: rows.length, inserted: Number(res[0].inserted), updated: Number(res[0].updated) };
+    return { inserted: Number(res[0].inserted), updated: Number(res[0].updated), conflicts: 0 };
+  };
+
+  // Ogni istruzione è atomica. Se l'indice degli slot elimina l'intero lotto,
+  // dividi e ritenta: così una riga storica non blocca le altre. Lo slot già
+  // occupato resta intatto; errori di altri indici o di connessione risalgono.
+  const importBatch = async (batch: typeof payload): Promise<{ inserted: number; updated: number; conflicts: number }> => {
+    if (!batch.length) return { inserted: 0, updated: 0, conflicts: 0 };
+    try {
+      return await writeBatch(batch);
+    } catch (error) {
+      const pg = error as { code?: string; constraint_name?: string } | null;
+      if (pg?.code !== "23505" || pg.constraint_name !== "sale_bookings_active_slot_uidx") throw error;
+      if (batch.length === 1) return { inserted: 0, updated: 0, conflicts: 1 };
+      const middle = Math.floor(batch.length / 2);
+      const left = await importBatch(batch.slice(0, middle));
+      const right = await importBatch(batch.slice(middle));
+      return {
+        inserted: left.inserted + right.inserted,
+        updated: left.updated + right.updated,
+        conflicts: left.conflicts + right.conflicts,
+      };
+    }
+  };
+  return { read: rows.length, ...await importBatch(payload) };
 }
