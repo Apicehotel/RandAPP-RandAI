@@ -110,6 +110,24 @@ test('sale: la lista operativa segue il giorno di preparazione, il calendario l\
   assert.equal(eventOnDay(bs[2], '2026-11-04'), false)
 })
 
+test('modifica sala: il ricaricamento non sovrascrive i campi non ancora salvati', async () => {
+  const { hydrateSaleEdit } = await import('../src/lib/planning.js')
+  const current = {
+    id: 'booking-1', client: 'Evento', room: 'Sax 1', date_from: '2026-11-06',
+    date_to: '2026-11-06', shift: 'mattina', notes: 'Note originali', pax: 12,
+    audio_required: true, video_required: false,
+  }
+  const blank = { notes: '' }
+  assert.equal(hydrateSaleEdit(blank, null), blank)
+  const loaded = hydrateSaleEdit(blank, current)
+  assert.equal(loaded.editBookingId, current.id)
+  assert.equal(loaded.prep_date, current.date_from)
+  assert.equal(loaded.notes, current.notes)
+  const changed = { ...loaded, notes: 'Note in modifica', pax: '15' }
+  assert.equal(hydrateSaleEdit(changed, { ...current, notes: 'Risposta del server' }), changed)
+  assert.equal(hydrateSaleEdit(changed, { ...current, id: 'booking-2' }).notes, current.notes)
+})
+
 test('sale: "Fatto" si può solo con Audio/Video OK o non richiesti', () => {
   assert.equal(checksReady({ audio_status: 'non_richiesto', video_status: 'non_richiesto' }), true)
   assert.equal(checksReady({ audio_status: 'ok', video_status: 'non_richiesto' }), true)
@@ -198,6 +216,28 @@ test('prenotazione vecchia "Auditorium" occupa Auditorium Intero e le due Tower'
   assert.equal(roomAvailability(rooms[0], period, bookings, rooms), 'busy')
   assert.equal(roomAvailability(rooms[1], period, bookings, rooms), 'busy')
   assert.equal(roomAvailability(rooms[2], period, bookings, rooms), 'free')
+
+  // Il ricontrollo prima del salvataggio e della riattivazione deve usare la stessa regola.
+  assert.deepEqual(bookingConflicts({ ...period, room: 'Auditorium Intero' }, bookings, rooms), bookings)
+  assert.deepEqual(bookingConflicts({ ...period, room: 'Auditorium Tower 1' }, bookings, rooms), bookings)
+  assert.deepEqual(bookingConflicts({ ...period, room: 'Cantina' }, bookings, rooms), [])
+  assert.deepEqual(bookingConflicts(
+    { ...period, room: ' Auditorium ' },
+    [{ ...bookings[0], room: 'Auditorium Tower 1' }],
+    rooms,
+  ).map((row) => row.id), ['x'])
+})
+
+test('sale: il nome configurato esatto prevale sul nome storico', () => {
+  const rooms = [
+    { id: 'a', name: 'Auditorium Intero' },
+    { id: 'b', name: 'Auditorium' },
+  ]
+  const bookings = [bk('Auditorium', 'mattina')]
+  const period = per('mattina')
+  assert.equal(roomAvailability(rooms[0], period, bookings, rooms), 'free')
+  assert.equal(roomAvailability(rooms[1], period, bookings, rooms), 'busy')
+  assert.deepEqual(bookingConflicts({ ...period, room: rooms[0].name }, bookings, rooms), [])
 })
 
 import { rangeDays, roomAvailabilityDays } from '../src/lib/planning.js'

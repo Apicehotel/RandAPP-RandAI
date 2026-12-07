@@ -123,7 +123,10 @@ async function doFlush(run, { userId, storage = defaultStorage() } = {}) {
   const result = { sent: 0, failed: 0, remaining: 0, stopped: null }
   if (!storage || !userId) return result
   const todo = read(storage).filter((e) => e.userId === userId && e.status === 'pending')
-  for (const entry of todo) {
+  for (const { id } of todo) {
+    // Mentre un invio è in corso, la persona può scartare o sostituire le voci successive.
+    const entry = read(storage).find((e) => e.id === id && e.userId === userId && e.status === 'pending')
+    if (!entry) continue
     try {
       await run(entry)
       removeEntry(entry.id, { storage })

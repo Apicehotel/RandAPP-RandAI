@@ -81,6 +81,27 @@ test('flushQueue: invia in ordine e svuota; solo le voci dell\'utente collegato'
   assert.equal(listOutbox({ userId: 'u2' }, { storage }).length, 1) // intatta
 })
 
+test('flushQueue: non invia una voce superata mentre aspetta quella precedente', async () => {
+  const storage = memory()
+  const first = enqueue(issue(), { storage })
+  const stale = enqueue(hk('hk.status', 'r1', { status: 'in_corso' }), { storage })
+  const discarded = enqueue(hk('hk.note', 'r2', { note: 'da scartare' }), { storage })
+  const sent = []
+  const result = await flushQueue(async (entry) => {
+    sent.push(entry.id)
+    if (entry.id === first.id) {
+      enqueue(hk('hk.status', 'r1', { status: 'fatto' }), { storage })
+      removeEntry(discarded.id, { storage })
+    }
+  }, { userId: 'u1', storage })
+  assert.deepEqual(sent, [first.id])
+  assert.equal(result.remaining, 1)
+  assert.ok(!listOutbox({}, { storage }).some((entry) => entry.id === stale.id))
+  const next = []
+  await flushQueue(async (entry) => { next.push(entry.payload.status) }, { userId: 'u1', storage })
+  assert.deepEqual(next, ['fatto'])
+})
+
 test('flushQueue: senza rete si ferma, conserva l\'ordine e riprova dopo', async () => {
   _resetForTests()
   const storage = memory()

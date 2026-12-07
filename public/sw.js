@@ -4,7 +4,7 @@
 // - File /assets/*-hash.* : immutabili, cache-first.
 // - Installazione: salva pagina + TUTTI i file dell'app (anche le schermate caricate a richiesta), così si apre offline anche una schermata mai visitata.
 // - Quando cambia la strategia di cache, incrementare VERSION. A ogni build cambia BUILD e la cache vecchia viene cancellata.
-const VERSION = 'v2'
+const VERSION = 'v3'
 // Segnaposto sostituiti a ogni build da vite.config.js: id della versione e elenco di tutti i file dell'app.
 const BUILD = '__BUILD__'
 const PRECACHE = '__PRECACHE__'
@@ -69,6 +69,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin || url.pathname.endsWith('/sw.js')) return
+
+  // Il controllo versione chiede la pagina senza cache: deve vedere l'HTML del server,
+  // non la copia del worker. La navigazione vera mantiene il suo fallback offline.
+  if (request.mode !== 'navigate' && request.cache === 'no-store' && url.href === SCOPE) return
 
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
