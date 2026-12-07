@@ -6,9 +6,9 @@ import { applyRecall, clearDraft, findClient, loadDraft, prepDefaults, prepOk, s
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
-  FORM_SHIFTS, addDaysIso, bookingConflicts, dayLabel, prepDay, rangeDays, roomAvailability, roomAvailabilityDays, roomNames, roomsByFamily, shiftLabel, shortDate, todayIso,
+  FORM_SHIFTS, addDaysIso, bookingConflicts, dayLabel, hydrateSaleEdit, rangeDays, roomAvailability, roomAvailabilityDays, roomNames, roomsByFamily, shiftLabel, shortDate, todayIso,
 } from '../lib/planning.js'
-import { Button, ErrorText, Field } from '../ui/kit.jsx'
+import { Button, ErrorText, Field, Spinner } from '../ui/kit.jsx'
 import { ChipPick, Stepper } from '../ui/forms.jsx'
 
 const SHIFT_OPTS = FORM_SHIFTS.map((s) => ({ id: s.id, label: s.id === 'giornata' ? 'Giornata intera' : s.label }))
@@ -29,15 +29,12 @@ export default function PlanningSaleNew({ ctx, editId = null }) {
   const { data: existing } = useAsync(() => listBookings(ctx.hotelId, todayIso()), [ctx.hotelId])
   const { data: config, reload: reloadConfig } = useAsync(() => getSaleConfig(ctx.hotelId), [ctx.hotelId])
 
-  const { data: current } = useAsync(() => (editId ? getBooking(ctx.hotelId, editId) : null), [ctx.hotelId, editId])
+  const { data: current, error: loadError, loading: currentLoading, reload: reloadCurrent } = useAsync(
+    () => (editId ? getBooking(ctx.hotelId, editId) : null), [ctx.hotelId, editId],
+  )
   useEffect(() => {
-    if (!current) return
-    setForm({
-      client: current.client, room: current.room, layout: current.layout || '', date_from: current.date_from,
-      date_to: current.date_to, prep_date: prepDay(current), shift: current.shift, pax: String(current.pax || 1),
-      notes: current.notes || '', audio: current.audio_required, video: current.video_required, saveRecall: false,
-    })
-  }, [current])
+    if (editId && current?.id === editId) setForm((f) => hydrateSaleEdit(f, current))
+  }, [current, editId])
 
   useEffect(() => {
     if (editId) return undefined
@@ -124,9 +121,24 @@ export default function PlanningSaleNew({ ctx, editId = null }) {
       if (!editId) clearDraft('sale', ctx.hotelId, ctx.userId)
       go(editId || created.length === 1 ? `/planning/sale/${booking.id}` : '/planning/sale')
     } catch (err) {
-      setError(`${err.message}. La bozza resta sul telefono: riprova.`)
+      setError(editId ? `${err.message}. Riprova.` : `${err.message}. La bozza resta sul telefono: riprova.`)
       setBusy(false)
     }
+  }
+
+  if (editId && form.editBookingId !== editId) {
+    return (
+      <div className="page">
+        <a href="#/planning/sale">← Planning Sale</a>
+        <h1>Modifica prenotazione</h1>
+        {currentLoading || current?.id === editId ? <Spinner /> : (
+          <>
+            <ErrorText>{loadError || 'Prenotazione non trovata.'}</ErrorText>
+            {loadError && <Button onClick={reloadCurrent}>Riprova</Button>}
+          </>
+        )}
+      </div>
+    )
   }
 
   return (

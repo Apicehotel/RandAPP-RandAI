@@ -59,23 +59,30 @@ export const shiftsOverlap = (a, b) => a === b || a === 'giornata' || b === 'gio
 export const datesOverlap = (aFrom, aTo, bFrom, bTo) => aFrom <= bTo && bFrom <= aTo
 
 const norm = (s) => String(s || '').trim().toLowerCase()
+const roomsByName = (rooms) => new Map((rooms || []).map((r) => [norm(r.name), r]))
+
+// I nomi configurati prevalgono sugli alias storici (es. «Auditorium» = «Auditorium Intero»).
+const ROOM_ALIAS = new Map([['auditorium', 'auditorium intero']])
+const lookupRoom = (byName, name) => byName.get(name) || byName.get(ROOM_ALIAS.get(name))
+
+const sameRoom = (aName, a, bName, b) => aName === bName || Boolean(a && b && sharesParts(a, b))
 
 // Prenotazioni attive che occupano già la stessa sala nello stesso periodo e turno.
 // Con l'elenco sale (`rooms`) vale anche la regola delle combinazioni: se due sale condividono
 // una parte (es. "Sax 1+2" e "Sax 1") si considerano la stessa sala.
 export function bookingConflicts(candidate, existing, rooms = []) {
-  const byName = new Map(rooms.map((r) => [norm(r.name), r]))
-  const cand = byName.get(norm(candidate.room))
-  const sameRoom = (b) => {
-    if (norm(b.room) === norm(candidate.room)) return true
-    const other = byName.get(norm(b.room))
-    return Boolean(cand && other && sharesParts(cand, other))
+  const byName = roomsByName(rooms)
+  const name = norm(candidate.room)
+  const cand = lookupRoom(byName, name)
+  const clashesWithRoom = (b) => {
+    const otherName = norm(b.room)
+    return sameRoom(name, cand, otherName, lookupRoom(byName, otherName))
   }
   return existing.filter(
     (b) =>
       b.status === 'attiva' &&
       b.id !== candidate.id &&
-      sameRoom(b) &&
+      clashesWithRoom(b) &&
       datesOverlap(candidate.date_from, candidate.date_to, b.date_from, b.date_to) &&
       shiftsOverlap(candidate.shift, b.shift),
   )
@@ -113,6 +120,19 @@ export function dayStats(rows, iso) {
 // ================================================================ Planning Sale: preparazione, stato e check
 // La lista operativa segue il giorno di PREPARAZIONE; il calendario segue le date dell'EVENTO.
 export const prepDay = (b) => b.prep_date || b.date_from
+
+// In modifica si caricano i valori una volta per prenotazione: il ritorno nell'app rilegge
+// il server, ma non deve cancellare quello che si è scritto senza ancora salvarlo.
+export function hydrateSaleEdit(form, booking) {
+  if (!booking?.id || form.editBookingId === booking.id) return form
+  return {
+    editBookingId: booking.id,
+    client: booking.client, room: booking.room, layout: booking.layout || '',
+    date_from: booking.date_from, date_to: booking.date_to, prep_date: prepDay(booking),
+    shift: booking.shift, pax: String(booking.pax || 1), notes: booking.notes || '',
+    audio: booking.audio_required, video: booking.video_required, saveRecall: false,
+  }
+}
 export const livePrep = (bookings) => (bookings || []).filter((b) => b.status !== 'annullata')
 export const bookingsToPrepare = (bookings, iso) => livePrep(bookings).filter((b) => prepDay(b) === iso)
 export const eventOnDay = (b, iso) => b.status !== 'annullata' && b.date_from <= iso && iso <= b.date_to
@@ -145,16 +165,15 @@ const sharesParts = (a, b) => roomParts(a).some((p) => roomParts(b).includes(p))
 const SLOTS = { mattina: ['m'], pomeriggio: ['p'], sera: ['s'], giornata: ['m', 'p', 's'] }
 
 // Libera · Parziale (solo "giornata", se è occupata una parte) · Occupata.
-// Nomi usati nelle vecchie prenotazioni che non coincidono con la sala configurata ("Auditorium" = tutto l'auditorium).
-const ROOM_ALIAS = { auditorium: 'auditorium intero' }
 export function roomAvailability(room, period, bookings, rooms, excludeId = null) {
-  const byName = new Map((rooms || []).map((r) => [norm(r.name), r]))
+  const byName = roomsByName(rooms)
+  const name = norm(room.name)
   const taken = new Set()
   for (const b of bookings || []) {
     if (b.status === 'annullata' || b.id === excludeId) continue
     if (!datesOverlap(period.date_from, period.date_to, b.date_from, b.date_to)) continue
-    const booked = byName.get(ROOM_ALIAS[norm(b.room)] || norm(b.room))
-    if (booked ? !sharesParts(booked, room) : norm(b.room) !== norm(room.name)) continue
+    const bookedName = norm(b.room)
+    if (!sameRoom(name, room, bookedName, lookupRoom(byName, bookedName))) continue
     for (const s of SLOTS[b.shift] || []) taken.add(s)
   }
   const wanted = SLOTS[period.shift] || []

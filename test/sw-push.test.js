@@ -81,3 +81,16 @@ test('fetch: non intercetta Supabase (altro dominio) né le scritture', () => {
   handlers.fetch(ev(`${ORIGIN}/assets/index-ABCDEFGH.js`, 'GET', { destination: 'script' }))
   assert.equal(responded, 1) // un file dell'app invece sì
 })
+
+test('fetch: il controllo versione non usa la copia della pagina, la navigazione offline sì', () => {
+  const { handlers } = loadSw()
+  let responded = 0
+  const send = (mode) => handlers.fetch({
+    request: { url: `${ORIGIN}/`, method: 'GET', mode, cache: 'no-store', headers: new Headers() },
+    respondWith: () => { responded += 1 }, waitUntil() {},
+  })
+  send('cors')
+  assert.equal(responded, 0)
+  send('navigate')
+  assert.equal(responded, 1)
+})
