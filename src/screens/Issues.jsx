@@ -11,7 +11,7 @@ import { listTechnicians } from '../data/technicians.js'
 import { revokeTechnicianLinks, createTechnicianLink, technicianLinkUrl, listTechnicianEvents } from '../data/technician-links.js'
 import { technicianWaLink } from '../lib/technician-wa.js'
 import { issueTimeline, formatArrival } from '../lib/issue-timeline.js'
-import { STATUSES, CATEGORIES, URGENCIES, filterByStatus, searchIssues, sortByPriority } from '../lib/queue.js'
+import { STATUSES, CATEGORIES, URGENCIES, filterByStatus, searchIssues, sortByDateDesc } from '../lib/queue.js'
 import { StatRow } from '../ui/hub.jsx'
 import { issueStats } from '../lib/queue.js'
 import { todayIso } from '../lib/planning.js'
@@ -25,7 +25,7 @@ export function IssueList({ ctx }) {
   const { data, error, loading, reload } = useAsync(() => listIssues(ctx.hotelId), [ctx.hotelId])
 
   const matches = searchIssues(data || [], query, urgency, category)
-  const visible = sortByPriority(filterByStatus(matches, status))
+  const visible = sortByDateDesc(filterByStatus(matches, status))
   const pending = usePending(ctx)
     .filter((e) => e.kind === 'issue.create' && e.hotelId === ctx.hotelId && e.status === 'pending')
     .map((e) => e.payload.row)
@@ -480,3 +480,4 @@ export function IssueDetail({ ctx, id }) {
     </div>
   )
 }
+

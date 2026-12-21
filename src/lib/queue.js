@@ -36,12 +36,19 @@ const urgencyRank = (id) => URGENCIES.find((u) => u.id === id)?.rank || 0
 export const isOpen = (issue) => issue.status !== 'completata'
 
 // Prima le più urgenti, a parità la più vecchia (aspetta da più tempo).
+// Resta l'ordinamento della coda di lavoro (workQueue).
 export function sortByPriority(issues) {
   return [...issues].sort((a, b) => {
     const byUrgency = urgencyRank(b.urgency) - urgencyRank(a.urgency)
     if (byUrgency !== 0) return byUrgency
     return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   })
+}
+
+// Ordinamento predefinito dell'elenco segnalazioni: per data di creazione,
+// dalla più recente (comportamento HotelGio, PR HotelGio #48).
+export function sortByDateDesc(issues) {
+  return [...issues].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 }
 
 export function workQueue(issues, limit = 10) {
