@@ -37,13 +37,47 @@ export function suggestLocations(locations, query, { limit = 8 } = {}) {
   return all.filter(hit).sort((a, b) => a.sort_order - b.sort_order).slice(0, limit).map((l) => l.name)
 }
 
-// Il luogo scritto esiste nel catalogo? Senza catalogo si accetta testo libero.
-export function locationOk(locations, text) {
-  const t = norm(text)
-  if (!t) return false
+// Normalizzazione per il confronto dei luoghi (come resolveCamera di HotelGio):
+// minuscolo, senza accenti e senza punteggiatura, spazi singoli.
+const normZoneText = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\-\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// Valida/normalizza un luogo scritto a mano contro il catalogo della struttura
+// (randapp.hotel_locations: l'unica fonte camere/zone, letta da data/forms.js).
+// Comportamento ripreso da resolveCamera di HotelGio:
+// - nome ufficiale o sinonimo del catalogo -> { ok, value: nome ufficiale, kind: 'room'|'zone' }
+//   (il nome ufficiale vince sempre su un sinonimo uguale di un altro luogo);
+// - soli numeri fuori catalogo -> { ok: false } (le camere sono un elenco chiuso);
+// - testo libero con lettere -> { ok, value: testo pulito, kind: 'nuova' }: si accetta e si
+//   registra tra le zone da verificare (migrazione 0046), non si blocca il salvataggio;
+// - senza catalogo -> { ok, kind: 'libero' }: testo libero come prima di questa funzione.
+export function resolveLocation(locations, raw) {
+  const rawTrim = String(raw ?? '').trim()
+  if (!rawTrim) return { ok: false }
   const all = (locations || []).filter((l) => l.active !== false)
-  if (all.length === 0) return true
-  return all.some((l) => norm(l.name) === t)
+  if (all.length === 0) return { ok: true, value: rawTrim, kind: 'libero' }
+  const key = normZoneText(rawTrim)
+  for (const l of all) if (normZoneText(l.name) === key) return { ok: true, value: l.name, kind: l.kind }
+  for (const l of all) {
+    if ((l.aliases || []).some((a) => normZoneText(a) === key)) return { ok: true, value: l.name, kind: l.kind }
+  }
+  if (/^\d+$/.test(rawTrim)) return { ok: false }
+  if (/[a-zA-Z]/.test(rawTrim)) {
+    const pulito = rawTrim.replace(/\s+/g, ' ').slice(0, 60)
+    return { ok: true, value: pulito.charAt(0).toUpperCase() + pulito.slice(1), kind: 'nuova' }
+  }
+  return { ok: false }
+}
+
+// Il luogo scritto è accettabile? (nome in catalogo, zona nuova con lettere, o niente catalogo.)
+export function locationOk(locations, text) {
+  return resolveLocation(locations, text).ok
 }
 
 export const toggleIn = (list, value) =>

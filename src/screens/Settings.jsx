@@ -4,6 +4,7 @@ import { useAsync } from '../lib/hooks.js'
 import { roleLabel } from '../lib/permissions.js'
 import { ROLES, groupPermissions, rolesMatrix, permActionLabel, formatBytes, usagePercent, activityBars, isValidPin, deliverySummary, CHANNEL_LABELS } from '../lib/admin.js'
 import * as api from '../data/admin.js'
+import { deleteZoneToVerify, listZonesToVerify } from '../data/zones.js'
 import { recoveryStatus } from '../data/recovery.js'
 import { adminSetPhone } from '../data/profile.js'
 import { aiStats, aiTrainingExport } from '../data/ai.js'
@@ -18,6 +19,7 @@ const TABS = [
   { id: 'ai', label: 'IA' },
   { id: 'usage', label: 'Consumi' },
   { id: 'trash', label: 'Cestino' },
+  { id: 'zones', label: 'Zone da verificare' },
   { id: 'diag', label: 'Diagnostica' },
 ]
 
@@ -366,6 +368,59 @@ function TrashTab({ ctx }) {
   )
 }
 
+// ------------------------------------------------------------------ Zone da verificare
+// Zone scritte a mano e non presenti nel catalogo della struttura (come in HotelGio):
+// si aggiungono al catalogo camere/zone con le loro varianti, poi si tolgono da qui.
+function ZonesTab({ ctx }) {
+  const { data, error, loading, reload } = useAsync(() => listZonesToVerify(ctx.hotelId), [ctx.hotelId])
+  const [ask, setAsk] = useState(null) // chiave della voce da togliere
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const items = data || []
+  async function remove(v) {
+    setBusy(true); setErr(''); setMsg('')
+    try { await deleteZoneToVerify(ctx.hotelId, v.chiave); setMsg('Tolta dall\'elenco'); await reload() }
+    catch (e) { setErr(e.message) } finally { setBusy(false); setAsk(null) }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(items.map((v) => v.testo).join('\n')); setMsg('Elenco copiato') }
+    catch { setErr('Copia non riuscita: seleziona il testo a mano.') }
+  }
+  return (
+    <div className="stack">
+      <p className="muted">Zone scritte a mano da chi segnala e non presenti nell'elenco ufficiale della struttura. Aggiungile al catalogo camere/zone (con le varianti), poi toglile da qui. Le più usate sono in alto.</p>
+      {loading && !data && <Spinner />}
+      <ErrorText>{error || err}</ErrorText>
+      {msg && <p role="status">{msg}</p>}
+      {items.length > 0 && <div className="row"><Button variant="primary" onClick={copy}>Copia elenco</Button></div>}
+      {data && items.length === 0 && <p className="muted">Nessuna zona da verificare.</p>}
+      {items.map((v) => (
+        <div key={v.chiave} className="card stack">
+          <strong>{v.testo}</strong>
+          <span className="muted">
+            Usata {v.conteggio} {v.conteggio === 1 ? 'volta' : 'volte'}
+            {v.ultimo_utente ? ` · ultimo: ${v.ultimo_utente}` : ''}
+            {v.fonte === 'whatsapp' ? ' · da WhatsApp' : ''}
+            <br />
+            Prima volta {formatDate(v.prima_volta)} · ultima {formatDate(v.ultima_volta)}
+          </span>
+          <div className="row">
+            {ask === v.chiave ? (
+              <>
+                <Button variant="danger" disabled={busy} onClick={() => remove(v)}>{busy ? 'Tolgo…' : 'Conferma'}</Button>
+                <Button disabled={busy} onClick={() => setAsk(null)}>Annulla</Button>
+              </>
+            ) : (
+              <Button onClick={() => setAsk(v.chiave)}>Già sistemata, togli</Button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ Diagnostica
 function DiagTab({ ctx }) {
   const u = useAsync(() => api.usage(ctx.hotelId), [ctx.hotelId])
@@ -399,7 +454,7 @@ function DiagTab({ ctx }) {
 export default function Settings({ ctx }) {
   const [tab, setTab] = useState('users')
   const hotel = HOTELS.find((h) => h.id === ctx.hotelId)
-  const Tab = { users: UsersTab, roles: RolesTab, notify: NotifyTab, ai: AiTab, usage: UsageTab, trash: TrashTab, diag: DiagTab }[tab]
+  const Tab = { users: UsersTab, roles: RolesTab, notify: NotifyTab, ai: AiTab, usage: UsageTab, trash: TrashTab, zones: ZonesTab, diag: DiagTab }[tab]
   return (
     <div className="page">
       <a href="#/profile">← Profilo</a>

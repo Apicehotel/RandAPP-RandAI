@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { clampPax, locationOk, roomGroups, suggestLocations, toggleIn, togglePlan } from '../lib/forms.js'
+import { clampPax, resolveLocation, roomGroups, suggestLocations, toggleIn, togglePlan } from '../lib/forms.js'
 import { Icon } from './kit.jsx'
 import { roleLabel } from '../lib/permissions.js'
 
@@ -17,11 +17,14 @@ export function ChipPick({ options, value, onChange, label }) {
 }
 
 // Un solo luogo (camera o zona) con suggerimenti mentre si scrive.
-// Se la struttura ha un catalogo il luogo deve esistere; senza catalogo il testo è libero.
+// Le camere sono un elenco chiuso (un numero fuori catalogo è un errore); una zona scritta
+// a mano si accetta lo stesso e va tra le zone da verificare (come in HotelGio).
 export function LocationInput({ id, locations, value, onChange, placeholder = 'es. 204, Hall, Cucina' }) {
   const [open, setOpen] = useState(false)
   const hints = useMemo(() => suggestLocations(locations, value).filter((n) => n !== value), [locations, value])
-  const bad = value.trim() && !locationOk(locations, value)
+  const resolved = value.trim() ? resolveLocation(locations, value) : null
+  const bad = resolved && !resolved.ok
+  const isNew = resolved?.kind === 'nuova'
   return (
     <div className="suggest-wrap">
       <input id={id} name={id} className="input" value={value} maxLength={40} autoComplete="off" placeholder={placeholder}
@@ -34,7 +37,8 @@ export function LocationInput({ id, locations, value, onChange, placeholder = 'e
           ))}
         </ul>
       )}
-      {bad && <p className="error">Questo luogo non è nell'elenco della struttura.</p>}
+      {bad && <p className="error">Numero camera non presente nell'elenco della struttura.</p>}
+      {isNew && <p className="muted">Zona non in elenco: va bene, la salvo e la segnalo per la verifica.</p>}
     </div>
   )
 }

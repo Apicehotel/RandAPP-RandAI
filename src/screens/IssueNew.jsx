@@ -2,7 +2,8 @@ import { autoFocusOnDesktop } from '../lib/autofocus.js'
 import { useEffect, useRef, useState } from 'react'
 import { createIssue } from '../data/issues.js'
 import { listLocations } from '../data/forms.js'
-import { clearDraft, categoryOptions, loadDraft, locationOk, saveDraft } from '../lib/forms.js'
+import { clearDraft, categoryOptions, loadDraft, resolveLocation, saveDraft } from '../lib/forms.js'
+import { registerNewZone } from '../data/zones.js'
 import { go, useAsync } from '../lib/hooks.js'
 import { CATEGORIES, URGENCIES } from '../lib/queue.js'
 import { Button, ErrorText, Field } from '../ui/kit.jsx'
@@ -35,11 +36,15 @@ export default function IssueNew({ ctx }) {
   const submit = async (e) => {
     e.preventDefault()
     if (!form.title.trim()) return setError('Scrivi cosa non funziona')
-    if (form.room.trim() && !locationOk(locations || [], form.room)) return setError('Scegli una camera o una zona dall\'elenco')
+    // Camera/zona come in HotelGio: numero fuori elenco rifiutato, zona scritta a mano
+    // accettata (e registrata da verificare), sinonimi salvati col nome ufficiale.
+    const loc = resolveLocation(locations || [], form.room)
+    if (form.room.trim() && !loc.ok) return setError('Numero camera non presente nell\'elenco: controlla il numero, oppure scrivi il nome della zona con le lettere')
     setBusy(true)
     setError('')
     try {
-      const issue = await createIssue(ctx.hotelId, ctx.userId, form)
+      const issue = await createIssue(ctx.hotelId, ctx.userId, { ...form, room: loc.ok ? loc.value : form.room })
+      if (loc.kind === 'nuova') registerNewZone(ctx.hotelId, loc.value, ctx.name)
       clearDraft('issue', ctx.hotelId, ctx.userId)
       if (issue.pending) { setSavedOffline(true); setBusy(false); return } // senza rete: salvata sul telefono, parte da sola
       // La scelta della persona (testo → categoria e urgenza) è un esempio verificato per l'IA locale futura. Non blocca mai l'invio.
