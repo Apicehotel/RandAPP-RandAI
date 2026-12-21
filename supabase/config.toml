@@ -28,3 +28,8 @@ verify_jwt = false
 
 [functions.randapp-technician-portal]
 verify_jwt = false
+
+# Worker urgenze WhatsApp: chiamato da DB/pg_cron (solleciti) con x-sync-secret, mai dal browser.
+# Verifica il segreto nel codice, come notify-dispatch.
+[functions.send-urgenza-whatsapp]
+verify_jwt = false
