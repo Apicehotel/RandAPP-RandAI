@@ -78,3 +78,28 @@ export function urlBase64ToBytes(b64) {
 
 // Il dispositivo web di questo browser, tra quelli dell'utente (per sapere se il push è già attivo qui).
 export const deviceFor = (devices, platform, token) => (devices || []).find((d) => d.platform === platform && d.token === token) || null
+
+// ---- Suono notifica in app (da HotelGio, NotificheSettings)
+// HotelGio sceglieva tra 5 file mp3; qui i suoni sono sintetizzati con WebAudio, come la sirena
+// degli avvisi urgenti (nessun file audio nel bundle). Stesse etichette e stessa scelta salvata
+// sul dispositivo: chiave localStorage «notifSound», predefinito «classico».
+// Le note sono [{ at, freq, dur }] in secondi, come sirenNotes in urgent.js.
+export const NOTIF_SOUND_KEY = 'notifSound'
+export const NOTIF_SOUNDS = [
+  { id: 'classico', label: 'Classico', notes: [{ at: 0, freq: 880, dur: 0.18 }, { at: 0.22, freq: 880, dur: 0.18 }] },
+  { id: 'jazz', label: 'Jazz', notes: [{ at: 0, freq: 523, dur: 0.16 }, { at: 0.18, freq: 659, dur: 0.16 }, { at: 0.36, freq: 784, dur: 0.28 }] },
+  { id: 'melodia', label: 'Melodia', notes: [{ at: 0, freq: 659, dur: 0.15 }, { at: 0.17, freq: 784, dur: 0.15 }, { at: 0.34, freq: 988, dur: 0.15 }, { at: 0.51, freq: 784, dur: 0.3 }] },
+  { id: 'miao', label: 'Miao', notes: [{ at: 0, freq: 740, dur: 0.12 }, { at: 0.14, freq: 988, dur: 0.12 }, { at: 0.28, freq: 740, dur: 0.12 }, { at: 0.42, freq: 988, dur: 0.22 }] },
+  { id: 'nessuno', label: 'Nessuno', notes: [] },
+]
+export const notifSound = (id) => NOTIF_SOUNDS.find((s) => s.id === id) || NOTIF_SOUNDS[0]
+export function readNotifSoundId(storage) {
+  try { return notifSound(storage?.getItem(NOTIF_SOUND_KEY)).id } catch { return NOTIF_SOUNDS[0].id }
+}
+export function writeNotifSoundId(storage, id) {
+  const sound = notifSound(id)
+  try { storage?.setItem(NOTIF_SOUND_KEY, sound.id) } catch { /* storage non disponibile: la scelta non si salva */ }
+  return sound.id
+}
+// Suona solo se il contatore delle non lette cresce (nuovo arrivo), mai al primo caricamento.
+export const shouldPlayNotifSound = (prev, next) => prev != null && next > prev
