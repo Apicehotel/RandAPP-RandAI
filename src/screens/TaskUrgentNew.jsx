@@ -1,13 +1,25 @@
 import { autoFocusOnDesktop } from '../lib/autofocus.js'
 import { useState } from 'react'
 import { createAlert } from '../data/task.js'
-import { go } from '../lib/hooks.js'
+import { listPresence } from '../data/presence.js'
+import { presentNow, timeLabel } from '../lib/home.js'
+import { can, roleLabel, PERM } from '../lib/permissions.js'
+import { go, useAsync } from '../lib/hooks.js'
 import { Button, ErrorText, Field } from '../ui/kit.jsx'
 
 export default function TaskUrgentNew({ ctx }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Anteprima «in struttura ora» come in HotelGio: chi è presente adesso è chi può ricevere
+  // e prendere in carico l'avviso. Presenza solo a pulsante (RPC set_presence), niente GPS.
+  // Se la lettura fallisce o manca il permesso, il modulo resta usabile e la scheda non compare.
+  const canSeePresence = can(ctx.permissions, PERM.PRESENCE_VIEW)
+  const presence = useAsync(
+    () => (canSeePresence ? listPresence(ctx.hotelId) : Promise.resolve(null)),
+    [ctx.hotelId, canSeePresence],
+  )
+  const here = presence.data ? presentNow(presence.data) : null
 
   const submit = async (e) => {
     e.preventDefault()
@@ -38,6 +50,23 @@ export default function TaskUrgentNew({ ctx }) {
           {busy ? 'Invio…' : 'Invia avviso'}
         </Button>
       </div>
+      {here && (
+        <div className="card stack">
+          <h2>In struttura ora</h2>
+          {here.length === 0 ? (
+            <p className="muted">Nessuno risulta presente in questo momento.</p>
+          ) : (
+            <ul className="people">
+              {here.map((p) => (
+                <li key={p.user_id}>
+                  <span className="who">{p.display_name}{p.user_id === ctx.userId ? ' (tu)' : ''}</span>
+                  <span className="muted">{roleLabel(p.role)} · dalle {timeLabel(p.since)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </form>
   )
 }

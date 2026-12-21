@@ -72,3 +72,12 @@ test('ewelink-sync risponde alla richiesta OPTIONS del browser con le intestazio
   assert.match(fn, /Access-Control-Allow-Headers[^\n]*authorization[^\n]*x-sync-secret/)
   assert.match(fn, /headers: \{ \.\.\.cors,/)
 })
+
+test('modulo avviso urgente: anteprima «in struttura ora» dalle presenze a pulsante, niente GPS', () => {
+  const s = src('src/screens/TaskUrgentNew.jsx')
+  assert.match(s, /listPresence/)
+  assert.match(s, /presentNow/)
+  assert.match(s, /In struttura ora/)
+  assert.match(s, /PERM\.PRESENCE_VIEW/)
+  assert.doesNotMatch(s, /geolocation|navigator\.geolocation|watchPosition/)
+})
