@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  CHANNELS, KINDS, badgeText, groupByDay, hashFor, kindGroups, kindOf, newNtfyTopic, ntfyLink, normalizePhone,
-  prefFor, unreadCount, urlBase64ToBytes, webPushSupported,
+  CHANNELS, KINDS, NOTIF_SOUND_KEY, NOTIF_SOUNDS, badgeText, groupByDay, hashFor, kindGroups, kindOf, newNtfyTopic, ntfyLink, normalizePhone,
+  notifSound, prefFor, readNotifSoundId, shouldPlayNotifSound, unreadCount, urlBase64ToBytes, webPushSupported, writeNotifSoundId,
 } from '../src/lib/notifications.js'
 
 test('ogni tipo del database ha un nome in app, e viceversa', () => {
@@ -81,4 +81,41 @@ test('avvisi urgenti e promemoria vanno solo a chi è in struttura (come nel dat
     assert.match(call, /,\s*true\);/, `${id} deve passare p_only_present = true`)
   }
   assert.match(sql, /presence pr/)
+})
+
+test('suoni notifica: le 5 scelte di HotelGio, predefinito classico, id ignoto -> classico', () => {
+  assert.deepEqual(NOTIF_SOUNDS.map((s) => s.id), ['classico', 'jazz', 'melodia', 'miao', 'nessuno'])
+  assert.deepEqual(NOTIF_SOUNDS.map((s) => s.label), ['Classico', 'Jazz', 'Melodia', 'Miao', 'Nessuno'])
+  assert.equal(notifSound('jazz').label, 'Jazz')
+  assert.equal(notifSound('boh').id, 'classico')
+  assert.equal(notifSound(undefined).id, 'classico')
+})
+
+test('suoni notifica: ogni suono ha note da suonare, tranne «nessuno»', () => {
+  for (const s of NOTIF_SOUNDS) {
+    if (s.id === 'nessuno') assert.deepEqual(s.notes, [])
+    else assert.ok(s.notes.length > 0 && s.notes.every((n) => n.freq > 0 && n.dur > 0 && n.at >= 0), s.id)
+  }
+})
+
+test('suono notifica: scelta salvata sul dispositivo (chiave notifSound), valori sporchi -> classico', () => {
+  const m = new Map()
+  const storage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }
+  assert.equal(readNotifSoundId(storage), 'classico')
+  assert.equal(writeNotifSoundId(storage, 'miao'), 'miao')
+  assert.equal(m.get(NOTIF_SOUND_KEY), 'miao')
+  assert.equal(readNotifSoundId(storage), 'miao')
+  assert.equal(writeNotifSoundId(storage, 'boh'), 'classico')
+  m.set(NOTIF_SOUND_KEY, 'valore-sporco')
+  assert.equal(readNotifSoundId(storage), 'classico')
+  assert.equal(readNotifSoundId(null), 'classico')
+})
+
+test('shouldPlayNotifSound: solo quando le non lette crescono, mai al primo caricamento', () => {
+  assert.equal(shouldPlayNotifSound(null, 3), false)
+  assert.equal(shouldPlayNotifSound(undefined, 3), false)
+  assert.equal(shouldPlayNotifSound(0, 1), true)
+  assert.equal(shouldPlayNotifSound(2, 3), true)
+  assert.equal(shouldPlayNotifSound(3, 3), false)
+  assert.equal(shouldPlayNotifSound(3, 2), false)
 })

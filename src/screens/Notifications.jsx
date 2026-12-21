@@ -6,8 +6,9 @@ import {
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
-  CHANNELS, groupByDay, hashFor, kindGroups, kindOf, newNtfyTopic, normalizePhone, ntfyLink, prefFor, timeOf, unreadCount, webPushSupported,
+  CHANNELS, NOTIF_SOUNDS, groupByDay, hashFor, kindGroups, kindOf, newNtfyTopic, normalizePhone, ntfyLink, prefFor, timeOf, unreadCount, webPushSupported,
 } from '../lib/notifications.js'
+import { chooseNotifSound, currentNotifSoundId } from '../lib/notif-sound.js'
 import { Button, ErrorText, Icon, Spinner } from '../ui/kit.jsx'
 
 const changed = () => window.dispatchEvent(new Event('notifications:changed'))
@@ -71,6 +72,7 @@ export function NotificationSettings({ ctx }) {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [phone, setPhone] = useState('')
+  const [soundId, setSoundId] = useState(() => currentNotifSoundId())
   const run = async (fn, ok = '') => {
     setBusy(true); setErr(''); setMsg('')
     try { await fn(); await state.reload(); if (ok) setMsg(ok); changed() } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -105,6 +107,19 @@ export function NotificationSettings({ ctx }) {
           <Button variant="primary" disabled={busy} onClick={() => run(() => enableWebPush(ctx.hotelId, ctx.userId), 'Attive su questo dispositivo')}>Attiva su questo telefono</Button>
         )}
         <p className="muted">Quando ci sarà l'app Android o Apple, i telefoni si collegheranno qui allo stesso modo.</p>
+      </div>
+
+      <div className="card stack">
+        <strong>Suono notifica</strong>
+        <p className="muted">Tocca un suono per ascoltarne l'anteprima: resta salvato su questo dispositivo. Si sente quando arriva una notifica con l'app aperta; ad app chiusa vale il suono di sistema del telefono.</p>
+        <div className="chips wrap" role="group" aria-label="Suono notifica">
+          {NOTIF_SOUNDS.map((s) => (
+            <button key={s.id} type="button" className="chip" aria-pressed={soundId === s.id}
+              onClick={() => setSoundId(chooseNotifSound(s.id))}>
+              {s.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="card stack">
