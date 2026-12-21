@@ -41,6 +41,24 @@ export function findRoom(hotelId, body, locations = []) {
   return null
 }
 
+// Messaggio che contiene SOLO la camera o la zona (flusso a due passaggi, come HotelGio):
+// chi scrive manda prima «204» e poi il problema; la funzione chiede «qual è il problema?»
+// e abbina la camera tenuta in attesa al messaggio successivo. Ritorna la camera/zona se il
+// testo — tolta l'eventuale parola «camera»/«stanza» davanti — è solo quella, altrimenti null.
+export function roomOnly(body, hotelId, locations = []) {
+  const room = findRoom(hotelId, body, locations)
+  if (!room) return null
+  const stripped = normalizeText(body).replace(/^(camera|stanza)\s+/, '')
+  if (!stripped) return null
+  if (/^\d+$/.test(stripped)) return stripped === room ? room : null
+  for (const loc of locations) {
+    for (const label of [loc.name, ...(loc.aliases || [])]) {
+      if (normalizeText(label) === stripped) return String(loc.name).slice(0, 40)
+    }
+  }
+  return null
+}
+
 export function categoryFrom(body) {
   const t = normalizeText(body)
   if (/acqua|rubinett|wc|scaric|doccia|lavandin|perd|idraulic|sifone|bidet/.test(t)) return 'Idraulica'

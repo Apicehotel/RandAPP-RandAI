@@ -4,7 +4,7 @@
 // Indirizzo da dare a Twilio (solo il giorno del passaggio): https://<progetto>.supabase.co/functions/v1/randapp-whatsapp-inbound
 import postgres from "npm:postgres@3.4.7";
 import {
-  categoryFrom, findRoom, MAX_PHOTO_BYTES, normalizePhone, sniffImage, titleFrom, twilioSignedString, urgencyFrom, xmlEscape,
+  categoryFrom, findRoom, MAX_PHOTO_BYTES, normalizePhone, roomOnly, sniffImage, titleFrom, twilioSignedString, urgencyFrom, xmlEscape,
 } from "../_shared/whatsapp-parse.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, connect_timeout: 5, idle_timeout: 10 });
@@ -65,10 +65,12 @@ Deno.serve(async (req: Request) => {
   const numMedia = Math.max(0, Number(params.get("NumMedia") || 0)) || 0;
   if (!from || !to || !sid) return new Response("Bad Request", { status: 400 });
 
+  let hotelId: string | null = null;
   try {
     const [channel] = await sql`select hotel_id, enabled from randapp.whatsapp_channels where inbound_number = ${to}`;
     if (!channel || !channel.enabled) return twiml(""); // spento: Twilio riceve una risposta vuota, nessun dato salvato
     const hotel = channel.hotel_id as string;
+    hotelId = hotel;
 
     const [dup] = await sql`select 1 from randapp.whatsapp_inbound where message_sid = ${sid}`;
     if (dup) return twiml("");
@@ -85,7 +87,33 @@ Deno.serve(async (req: Request) => {
     }
 
     const locations = await sql`select name, aliases from randapp.hotel_locations where hotel_id = ${hotel} and active limit 500`;
-    const room = findRoom(hotel, body, locations as unknown as { name: string; aliases: string[] }[]);
+    const locs = locations as unknown as { name: string; aliases: string[] }[];
+    const found = findRoom(hotel, body, locs);
+
+    // Flusso a due passaggi (come whatsapp-webhook di HotelGio): se il messaggio è SOLO la camera o la
+    // zona, non si crea una segnalazione vuota — si chiede il problema e la camera resta in attesa:
+    // la riga 'needs_info' con il testo fa da memoria, come whatsapp_inbox nella vecchia app.
+    const solo = found ? roomOnly(body, hotel, locs) : null;
+    if (solo) {
+      await sql`insert into randapp.whatsapp_inbound (message_sid, hotel_id, from_phone, body, num_media, status) values (${sid}, ${hotel}, ${from}, ${body}, ${numMedia}, 'needs_info') on conflict do nothing`;
+      return twiml(`${/^\d/.test(solo) ? `Camera ${solo}` : solo}. Qual è il problema?`);
+    }
+
+    // Problema senza camera: se poco fa lo stesso numero aveva mandato solo la camera, è quella.
+    // La coppia si chiude alla prima segnalazione creata dopo l'attesa (controllo su 'created').
+    let room = found;
+    if (!room) {
+      const [pending] = await sql`
+        select body from randapp.whatsapp_inbound
+         where hotel_id = ${hotel} and from_phone = ${from} and status = 'needs_info'
+           and created_at > now() - interval '30 minutes'
+           and created_at > (select coalesce(max(created_at), '-infinity'::timestamptz)
+                               from randapp.whatsapp_inbound
+                              where hotel_id = ${hotel} and from_phone = ${from} and status = 'created')
+         order by created_at desc limit 1`;
+      if (pending) room = roomOnly(String(pending.body || ""), hotel, locs);
+    }
+
     const category = categoryFrom(body);
     const urgency = urgencyFrom(body);
     const title = titleFrom(body, room);
@@ -117,6 +145,14 @@ Deno.serve(async (req: Request) => {
     // Messaggio già registrato come duplicato (race) → risposta vuota; altrimenti errore vero, Twilio riprova.
     if ((e as { code?: string })?.code === "23505") return twiml("");
     console.error("whatsapp inbound errore", e instanceof Error ? e.message : "errore");
+    // Come la coda di riserva di HotelGio (whatsapp_segnalazioni_pending): il messaggio non si perde in
+    // silenzio — resta registrato con stato 'error' (già previsto dallo schema 0040) e Twilio ritenta;
+    // il ritentativo è protetto dal controllo duplicati su MessageSid.
+    if (hotelId) {
+      try {
+        await sql`insert into randapp.whatsapp_inbound (message_sid, hotel_id, from_phone, body, num_media, status) values (${sid}, ${hotelId}, ${from}, ${body}, ${numMedia}, 'error') on conflict do nothing`;
+      } catch { /* se anche il registro fallisce, resta il log */ }
+    }
     return new Response("Errore", { status: 500 });
   }
 });
