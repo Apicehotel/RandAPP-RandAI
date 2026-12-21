@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createIntervention } from '../data/interventions.js'
 import { getIssue, updateIssueStatus } from '../data/issues.js'
 import { listLocations, listStaff } from '../data/forms.js'
-import { assignable, categoryOptions, clearDraft, loadDraft, locationLabel, locationOk, rangeOk, saveDraft } from '../lib/forms.js'
+import { assignable, categoryOptions, clearDraft, loadDraft, locationLabel, resolveLocation, rangeOk, saveDraft } from '../lib/forms.js'
+import { registerNewZone } from '../data/zones.js'
 import { go, useAsync } from '../lib/hooks.js'
 import { localInputToIso } from '../lib/interventions.js'
 import { CATEGORIES } from '../lib/queue.js'
@@ -45,14 +46,17 @@ export default function InterventionNew({ ctx, issueId = null }) {
     e.preventDefault()
     if (!Array.isArray(form.rooms) || form.rooms.length > 300) return setError('Seleziona al massimo 300 camere per intervento')
     if (!form.title.trim()) return setError('Scrivi cosa bisogna fare')
-    if (form.zone.trim() && !locationOk(locations || [], form.zone)) return setError("Scegli la zona dall'elenco")
+    // Zona come in HotelGio: numero fuori elenco rifiutato, zona scritta a mano accettata
+    // (e registrata da verificare), sinonimi salvati col nome ufficiale.
+    const locZone = resolveLocation(locations || [], form.zone)
+    if (form.zone.trim() && !locZone.ok) return setError('Numero camera non presente nell\'elenco: controlla il numero, oppure scrivi il nome della zona con le lettere')
     if (!rangeOk(form.scheduled, form.until)) return setError('La fine deve essere dopo l\'inizio')
     setBusy(true)
     setError('')
     try {
       const item = await createIntervention(ctx.hotelId, ctx.userId, {
         title: form.title,
-        location: locationLabel(form.rooms, form.zone),
+        location: locationLabel(form.rooms, locZone.ok ? locZone.value : form.zone),
         rooms: form.rooms,
         category: form.category,
         notes: form.notes,
@@ -62,6 +66,7 @@ export default function InterventionNew({ ctx, issueId = null }) {
         issue_id: issueId,
       })
       clearDraft(draftKey, ctx.hotelId, ctx.userId)
+      if (locZone.kind === 'nuova') registerNewZone(ctx.hotelId, locZone.value, ctx.name)
       // La segnalazione passa a "Tecnico" (se il ruolo può): chi la guarda vede che è presa in carico.
       if (issueId && issue?.status === 'da_fare') await updateIssueStatus(ctx.hotelId, issueId, 'tecnico').catch(() => {})
       go(`/interventions/${item.id}`)
