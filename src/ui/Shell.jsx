@@ -6,7 +6,8 @@ import Drawer from './Drawer.jsx'
 import HotelPicker from './HotelPicker.jsx'
 import { countUnread } from '../data/notifications.js'
 import { useUnread } from '../lib/hooks.js'
-import { badgeText } from '../lib/notifications.js'
+import { badgeText, shouldPlayNotifSound } from '../lib/notifications.js'
+import { playNotifSound } from '../lib/notif-sound.js'
 import { Icon } from './kit.jsx'
 import OutboxBanner from './OutboxBanner.jsx'
 
@@ -28,6 +29,13 @@ export default function Shell({ route, ctx, onLogout, onSwitchHotel, onChangeHot
   // Ogni struttura ha la sua palette: cambia con la struttura scelta.
   useEffect(() => { applyPalette(ctx.hotelId) }, [ctx.hotelId])
   const unread = useUnread(() => countUnread(ctx.hotelId, ctx.userId), [ctx.hotelId, ctx.userId])
+  // Suono notifica scelto dall'utente quando arriva una notifica nuova con l'app aperta
+  // (comportamento HotelGio): mai al primo caricamento, solo se il contatore cresce.
+  const prevUnread = useRef(null)
+  useEffect(() => {
+    if (shouldPlayNotifSound(prevUnread.current, unread)) playNotifSound()
+    prevUnread.current = unread
+  }, [unread])
 
   return (
     <div className={`shell${keyboard ? ' kb' : ''}`}>
