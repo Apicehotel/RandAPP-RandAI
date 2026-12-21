@@ -9,7 +9,7 @@ import {
   INTERVENTION_STATUSES, filterInterventions, sortInterventions, interventionStatusLabel,
 } from '../lib/interventions.js'
 import { StatRow } from '../ui/hub.jsx'
-import { interventionStats, roomsProgress, interventionPeople, interventionTimeline, interventionWhere } from '../lib/interventions.js'
+import { interventionStats, roomsProgress, interventionPeople, interventionTimeline, interventionWhere, groupInterventionsByDay } from '../lib/interventions.js'
 import { todayIso } from '../lib/planning.js'
 import { Badge, Button, ErrorText, Spinner, formatDate } from '../ui/kit.jsx'
 
@@ -70,10 +70,21 @@ export function InterventionList({ ctx }) {
       <ErrorText>{error}</ErrorText>
       {error && <Button onClick={reload}>Riprova</Button>}
 
-      <div className="list">
-        {visible.map((item) => <InterventionCard key={item.id} item={item} userId={ctx.userId} />)}
-        {data && visible.length === 0 && <div className="card muted">Nessun intervento in questo filtro.</div>}
-      </div>
+      {filter === 'fatti' ? (
+        groupInterventionsByDay(visible).map((g) => (
+          <section key={g.key} className="stack">
+            <h2>{g.label}</h2>
+            <div className="list">
+              {g.items.map((item) => <InterventionCard key={item.id} item={item} userId={ctx.userId} />)}
+            </div>
+          </section>
+        ))
+      ) : (
+        <div className="list">
+          {visible.map((item) => <InterventionCard key={item.id} item={item} userId={ctx.userId} />)}
+        </div>
+      )}
+      {data && visible.length === 0 && <div className="card muted">Nessun intervento in questo filtro.</div>}
     </div>
   )
 }

@@ -50,6 +50,32 @@ export function interventionStats(items, iso) {
   }
 }
 
+// Raggruppa gli interventi fatti per giorno di completamento (data locale), dal giorno più recente;
+// dentro il giorno, dal completato più recente. Come «I miei lavori» di HotelGio
+// (PR #47): intestazione Oggi, Ieri, poi la data (con l'anno se diverso da quello corrente).
+// Senza completed_at si usa created_at.
+export function groupInterventionsByDay(items, now = new Date()) {
+  const dayOf = (v) => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const stamp = (i) => i.completed_at || i.created_at
+  const today = dayOf(now)
+  const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+  const labelFor = (key, d) => {
+    if (key === today) return 'Oggi'
+    if (key === yesterday) return 'Ieri'
+    return d.toLocaleDateString('it-IT', d.getFullYear() === now.getFullYear()
+      ? { day: '2-digit', month: 'long' }
+      : { day: '2-digit', month: 'long', year: 'numeric' })
+  }
+  const groups = []
+  for (const item of [...(items || [])].sort((a, b) => new Date(stamp(b)) - new Date(stamp(a)))) {
+    const key = dayOf(stamp(item))
+    let g = groups.find((x) => x.key === key)
+    if (!g) groups.push((g = { key, label: labelFor(key, new Date(stamp(item))), items: [] }))
+    g.items.push(item)
+  }
+  return groups
+}
+
 // Da <input type="datetime-local"> (ora locale) a ISO, oppure null se vuoto/non valido.
 export function localInputToIso(value) {
   if (!value) return null

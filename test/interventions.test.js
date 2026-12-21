@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   filterInterventions, sortInterventions, summarizeInterventions, localInputToIso, interventionStatusLabel,
-  roomsProgress, interventionPeople,
+  roomsProgress, interventionPeople, groupInterventionsByDay,
 } from '../src/lib/interventions.js'
 
 const mk = (id, status, scheduled_at, created_at = '2026-10-01T10:00:00Z') => ({ id, status, scheduled_at, created_at })
@@ -127,4 +127,40 @@ test('luogo leggibile dell\'intervento', () => {
   assert.equal(interventionWhere({ location: 'Camera 204', rooms: ['204'] }), 'Camera 204')
   assert.equal(interventionWhere({ rooms: ['204'] }), '204')
   assert.equal(interventionWhere({}), '')
+})
+
+test('groupInterventionsByDay: gruppi per giorno di completamento, Oggi/Ieri/data, più recenti prima', () => {
+  const now = new Date(2026, 11, 21, 12, 0)
+  const at = (d, h) => new Date(2026, 11, d, h, 0).toISOString()
+  const items = [
+    { id: 'vecchio', status: 'fatto', completed_at: at(18, 9), created_at: at(17, 9) },
+    { id: 'oggi-presto', status: 'fatto', completed_at: at(21, 8), created_at: at(20, 9) },
+    { id: 'ieri', status: 'fatto', completed_at: at(20, 18), created_at: at(19, 9) },
+    { id: 'oggi-tardi', status: 'fatto', completed_at: at(21, 11), created_at: at(20, 10) },
+  ]
+  const g = groupInterventionsByDay(items, now)
+  assert.deepEqual(g.map((x) => x.label), ['Oggi', 'Ieri', '18 dicembre'])
+  assert.deepEqual(g[0].items.map((x) => x.id), ['oggi-tardi', 'oggi-presto'])
+  assert.deepEqual(g[1].items.map((x) => x.id), ['ieri'])
+})
+
+test('groupInterventionsByDay: anno in etichetta se diverso; senza completed_at usa created_at; vuoto -> []', () => {
+  const now = new Date(2026, 11, 21, 12, 0)
+  const g = groupInterventionsByDay([
+    { id: 'anno-scorso', status: 'fatto', completed_at: new Date(2025, 11, 31, 10, 0).toISOString(), created_at: new Date(2025, 11, 30, 9, 0).toISOString() },
+    { id: 'senza-data', status: 'fatto', completed_at: null, created_at: new Date(2026, 11, 21, 7, 0).toISOString() },
+  ], now)
+  assert.deepEqual(g.map((x) => x.label), ['Oggi', '31 dicembre 2025'])
+  assert.deepEqual(g[0].items.map((x) => x.id), ['senza-data'])
+  assert.deepEqual(groupInterventionsByDay([], now), [])
+  assert.deepEqual(groupInterventionsByDay(null, now), [])
+})
+
+test('groupInterventionsByDay: non modifica l\u2019array originale', () => {
+  const items = [
+    { id: 'a', status: 'fatto', completed_at: '2026-12-20T10:00:00.000Z', created_at: '2026-12-19T10:00:00.000Z' },
+    { id: 'b', status: 'fatto', completed_at: '2026-12-21T10:00:00.000Z', created_at: '2026-12-19T11:00:00.000Z' },
+  ]
+  groupInterventionsByDay(items, new Date(2026, 11, 21, 12, 0))
+  assert.deepEqual(items.map((i) => i.id), ['a', 'b'])
 })
