@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
-  categoryFrom, findRoom, normalizePhone, plausibleRoom, sniffImage, titleFrom, twilioSignedString, urgencyFrom,
+  categoryFrom, findRoom, normalizePhone, plausibleRoom, roomOnly, sniffImage, titleFrom, twilioSignedString, urgencyFrom,
 } from '../supabase/functions/_shared/whatsapp-parse.js'
 import { CATEGORIES } from '../src/lib/queue.js'
 
@@ -58,10 +58,32 @@ test('foto: il formato si riconosce dai byte, non dal tipo dichiarato', () => {
   assert.equal(sniffImage(new Uint8Array([0x3c, 0x73, 0x76, 0x67])), null)
 })
 
+test('due passaggi: è «solo camera» solo se il messaggio non dice altro', () => {
+  const locs = [{ name: 'Sala colazioni', aliases: ['colazione'] }, { name: 'Spa', aliases: [] }]
+  assert.equal(roomOnly('204', 'chocohotel', locs), '204')
+  assert.equal(roomOnly('camera 204', 'chocohotel', locs), '204')
+  assert.equal(roomOnly('stanza 1105', 'hotelgio', locs), '1105')
+  assert.equal(roomOnly('sala colazioni', 'hotelgio', locs), 'Sala colazioni')
+  assert.equal(roomOnly('colazione', 'hotelgio', locs), 'Sala colazioni')
+  assert.equal(roomOnly('204 perde acqua', 'chocohotel', locs), null) // camera + problema: segnalazione diretta
+  assert.equal(roomOnly('in sala colazioni manca la luce', 'hotelgio', locs), null)
+  assert.equal(roomOnly('perde acqua dal rubinetto', 'hotelgio', locs), null) // solo problema
+  assert.equal(roomOnly('305', 'brigantino', locs), null) // numero non plausibile per la struttura
+  assert.equal(roomOnly('', 'hotelgio', locs), null)
+})
+
 test('funzione: firma obbligatoria, canale spento = niente scritture, nessun segreto nel codice', () => {
   const src = readFileSync(new URL('../supabase/functions/randapp-whatsapp-inbound/index.ts', import.meta.url), 'utf8')
   assert.match(src, /validSignature/)
   assert.ok(src.indexOf('Forbidden') < src.indexOf('from randapp.whatsapp_channels'), 'la firma si controlla prima di leggere il database')
   assert.match(src, /!channel\.enabled\) return twiml/)
   assert.doesNotMatch(src, /TWILIO_AUTH_TOKEN\s*=\s*["']/)
+})
+
+test('funzione: due passaggi e registro errori (comportamenti presi da whatsapp-webhook HotelGio)', () => {
+  const src = readFileSync(new URL('../supabase/functions/randapp-whatsapp-inbound/index.ts', import.meta.url), 'utf8')
+  assert.match(src, /roomOnly\(body, hotel, locs\)/, 'il messaggio «solo camera» chiede il problema invece di creare una segnalazione vuota')
+  assert.match(src, /Qual è il problema\?/)
+  assert.match(src, /status = 'needs_info'[\s\S]*interval '30 minutes'/, 'la camera in attesa si recupera entro 30 minuti')
+  assert.match(src, /'error'\) on conflict do nothing/, 'un errore vero lascia il messaggio registrato con stato error')
 })
