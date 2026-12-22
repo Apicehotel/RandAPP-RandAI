@@ -9,7 +9,12 @@ import {
 test('ogni tipo del database ha un nome in app, e viceversa', () => {
   const sql = readFileSync('supabase/migrations/0013_notifications.sql', 'utf8')
   const list = sql.match(/kind\s+text not null check \(kind in \(([\s\S]*?)\)\)/)[1]
-  const dbKinds = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((k) => k !== 'test')
+  const dbKinds = new Set([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]))
+  // La 0047 sostituisce il vincolo aggiungendo 'weather_alert': l'elenco vigente è l'unione.
+  const sql47 = readFileSync('supabase/migrations/0047_weather_alert_kind.sql', 'utf8')
+  const list47 = sql47.match(/add constraint notifications_kind_check check \(kind in \(([\s\S]*?)\)\)/)[1]
+  for (const m of list47.matchAll(/'([a-z_]+)'/g)) dbKinds.add(m[1])
+  dbKinds.delete('test')
   assert.deepEqual([...dbKinds].sort(), KINDS.map((k) => k.id).sort())
   assert.equal(kindOf('boh').label, 'Notifica')
   assert.deepEqual(kindGroups().map((g) => g.name), ['Task', 'Operatività', 'Planning', 'Sensori'])
@@ -75,12 +80,17 @@ test('avvisi urgenti e promemoria vanno solo a chi è in struttura (come nel dat
   const { KINDS } = await import('../src/lib/notifications.js')
   const sql = readFileSync(new URL('../supabase/migrations/0013_notifications.sql', import.meta.url), 'utf8')
   const onlyPresent = KINDS.filter((k) => k.presentOnly).map((k) => k.id).sort()
-  assert.deepEqual(onlyPresent, ['reminder', 'urgent_alert', 'urgent_reminder'])
+  assert.deepEqual(onlyPresent, ['reminder', 'urgent_alert', 'urgent_reminder', 'weather_alert'])
   for (const id of onlyPresent) {
+    if (id === 'weather_alert') continue // emesso dalla funzione weather-alerts, controllato sotto
     const call = sql.split('perform randapp.notify(').slice(1).find((c) => c.includes(`'${id}',`) && !c.includes('Avviso preso in carico'))
     assert.match(call, /,\s*true\);/, `${id} deve passare p_only_present = true`)
   }
   assert.match(sql, /presence pr/)
+  // Anche il meteo va solo a chi è in struttura: la funzione weather-alerts chiama
+  // randapp.notify(...) con p_only_present = true come ultimo argomento.
+  const fn = readFileSync(new URL('../supabase/functions/weather-alerts/index.ts', import.meta.url), 'utf8')
+  assert.match(fn, /randapp\.notify\([\s\S]*?'weather_alert'[\s\S]*?,\s*true\) as n/)
 })
 
 test('suoni notifica: le 5 scelte di HotelGio, predefinito classico, id ignoto -> classico', () => {
