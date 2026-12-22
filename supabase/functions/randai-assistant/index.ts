@@ -1,6 +1,9 @@
 // RandAI — il «cervello»: risposte in sola lettura da conoscenza verificata (memoria dei
 // casi, procedure approvate, documenti, impianti, sensori, diagnostica HVAC per zone).
-// Recupero deterministico: nessun LLM scrive le risposte. Port della funzione MultiHotel
+// Recupero deterministico: nessun LLM scrive le risposte. Messa a punto dall'eval 6.4:
+// la diagnostica HVAC di zona risponde solo a domande di clima (Q6) e le richieste di
+// azione ricevono un rifiuto pulito «actions_not_enabled», senza scritture (Q11).
+// Port della funzione MultiHotel
 // omonima (v16), adattata allo schema `randapp` (issues/interventions/sensors al posto
 // delle vecchie tabelle operative). L'azione diagnostica OpenAI dell'originale NON è
 // portata: per decisione di Domenico il generativo resta spento e sul progetto nuovo non
@@ -8,7 +11,7 @@
 // "diagnostic_disabled" senza chiamate di rete. Nome pubblicato: "randai-assistant".
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildHvacDiagnostic, inferHvacMode, selectHvacZone } from "../_shared/hvac-routing.js";
-import { detectRandAIIntent, detectRandAISection, filterSensorsBySection, resolveRandAIQuery } from "../_shared/randai-query-scope.js";
+import { detectRandAIIntent, detectRandAISection, filterSensorsBySection, isRandAIActionRequest, isRandAIClimateQuery, resolveRandAIQuery } from "../_shared/randai-query-scope.js";
 import { buildContextQuery, clientContextSummary, sanitizeOperationalContext } from "../_shared/randai-operational-context.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -126,10 +129,19 @@ Deno.serve(async (req: Request) => {
     const effectiveQuery = buildContextQuery(conversationalQuery, verifiedResource);
     const intent = detectRandAIIntent(effectiveQuery);
     const section = detectRandAISection(effectiveQuery);
+    // Richiesta di azione («segni tu la segnalazione come completata?»): il cervello è in sola
+    // lettura e le azioni passano dal gateway con conferma umana — a interruttori spenti sono
+    // rifiutate lì. Qui la risposta è pulita e dichiarata, mai una risposta di conoscenza
+    // fuori fuoco e mai una scrittura (eval 6.4, Q11).
+    if (isRandAIActionRequest(effectiveQuery)) return json({ ok: true, found: false, reason: "actions_not_enabled", intent, section, resolvedQuery: effectiveQuery, operationalContext });
     const [memoryResult, sensorResult, rawHvacDiagnostic] = await Promise.all([
       admin.rpc("randai_search_memory", { p_hotel_id: hotelId, p_query: effectiveQuery, p_limit: 3 }),
       admin.rpc("randai_sensor_context", { p_hotel_id: hotelId, p_query: effectiveQuery }),
-      intent === "location" ? Promise.resolve(null) : resolveHvacDiagnostic(hotelId, effectiveQuery),
+      // La diagnostica di zona è una risposta solo per domande di clima (fan coil, aria
+      // condizionata, temperature…): per gli altri temi con numero camera — es. «acqua
+      // calda 212», che è idraulica — senza conoscenza approvata l'esito onesto è
+      // no_approved_knowledge e la diagnostica non viene nemmeno calcolata (eval 6.4, Q6).
+      intent === "location" || !isRandAIClimateQuery(effectiveQuery) ? Promise.resolve(null) : resolveHvacDiagnostic(hotelId, effectiveQuery),
     ]);
     if (memoryResult.error) throw memoryResult.error;
     const rawSensors = sensorResult.error ? [] : (sensorResult.data || []);

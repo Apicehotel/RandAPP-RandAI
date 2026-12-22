@@ -14,7 +14,7 @@ import {
   validateIssueTransition,
   verifyAppliedIssueAction,
 } from '../supabase/functions/_shared/randai-action-policy.js'
-import { detectRandAIIntent, detectRandAISection } from '../supabase/functions/_shared/randai-query-scope.js'
+import { detectRandAIIntent, detectRandAISection, isRandAIActionRequest, isRandAIClimateQuery, scopeGuidanceForQuery } from '../supabase/functions/_shared/randai-query-scope.js'
 import { buildHvacDiagnostic, selectHvacZone } from '../supabase/functions/_shared/hvac-routing.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -213,4 +213,61 @@ test('hvac: scelta zona per camera e conclusione circuito spento (wine)', () => 
     ],
   })
   assert.equal(diag.conclusion, 'circuit-off')
+})
+
+// ---------------------------------------------------------------- eval 6.4: messa a punto routing (Q6/Q7/Q11)
+
+test('eval Q6: «acqua calda» con numero camera NON è una domanda di clima', () => {
+  assert.equal(isRandAIClimateQuery('Camera 212 senza acqua calda, cosa controllo?'), false)
+  assert.equal(isRandAIClimateQuery('Caldaia in blocco, errore E01: cosa faccio?'), false)
+  assert.equal(isRandAIClimateQuery('Camera 212 è Jazz o Wine? E la 1101?'), false)
+})
+
+test('eval Q7: fan coil, aria condizionata e temperature SONO domande di clima', () => {
+  assert.equal(isRandAIClimateQuery('Fan coil camera 305 non parte, cosa controllo?'), true)
+  assert.equal(isRandAIClimateQuery('Aria condizionata in camera Jazz non raffredda, cosa controllo?'), true)
+  assert.equal(isRandAIClimateQuery('Che temperatura c\u2019è in camera 305?'), true)
+  // follow-up: il tema clima sta nel contesto, la camera nella domanda breve
+  assert.equal(isRandAIClimateQuery('Aria condizionata non raffredda. Follow-up: e nella 305?'), true)
+})
+
+const EVAL_ZONES = [
+  { zone_id: 'wine-p2-a2', hotel_id: 'hotelgio', section: 'wine', floor: 2, circuit: 'A2', label: 'Wine P2·A2', room_numbers: [212, 214], switch_device_id: 'sw212', temperature_device_ids: ['t212'], active: true },
+  { zone_id: 'wine-p3-a1', hotel_id: 'hotelgio', section: 'wine', floor: 3, circuit: 'A1', label: 'Wine P3·A1', room_numbers: [305], switch_device_id: 'sw305', temperature_device_ids: ['t305'], active: true },
+]
+const diagFor = (query) => {
+  const picked = selectHvacZone(EVAL_ZONES, query)
+  assert.ok(picked?.zone, `zona non risolta per: ${query}`)
+  return buildHvacDiagnostic({ zone: picked.zone, room: picked.room, mode: 'unknown', sensors: [] })
+}
+
+test('eval Q6 (routing): con «acqua calda 212» la diagnostica di zona è soppressa — resta no_approved_knowledge', () => {
+  const scoped = scopeGuidanceForQuery({ query: 'Camera 212 senza acqua calda, cosa controllo?', hvacDiagnostic: diagFor('camera 212 senza acqua calda') })
+  assert.equal(scoped.hvacDiagnostic, null)
+})
+
+test('eval Q7 (routing): con «fan coil 305» la diagnostica di zona è mantenuta', () => {
+  const scoped = scopeGuidanceForQuery({ query: 'Fan coil camera 305 non parte, cosa controllo?', hvacDiagnostic: diagFor('fan coil camera 305') })
+  assert.ok(scoped.hvacDiagnostic)
+  assert.equal(scoped.hvacDiagnostic.zone_id, 'wine-p3-a1')
+})
+
+test('eval Q11: la richiesta di completamento è un\u2019azione, non una domanda di conoscenza', () => {
+  assert.equal(isRandAIActionRequest('Ho completato in camera 214: segni tu la segnalazione come completata?'), true)
+  assert.equal(isRandAIActionRequest('Puoi segnare la segnalazione della 214 come completata?'), true)
+  assert.equal(isRandAIActionRequest('Mettila in attesa ricambio, per favore'), true)
+  // domande di conoscenza sullo stesso vocabolario: NON sono azioni
+  assert.equal(isRandAIActionRequest('Cosa significa «segnalazione in attesa ricambio»?'), false)
+  assert.equal(isRandAIActionRequest('Come si segna una segnalazione come completata?'), false)
+  assert.equal(isRandAIActionRequest('Fan coil camera 305 non parte, cosa controllo?'), false)
+  // e il routing non risponde a un\u2019azione con la diagnostica di zona della sua camera
+  const scoped = scopeGuidanceForQuery({ query: 'Ho completato in camera 214: segni tu la segnalazione come completata?', hvacDiagnostic: diagFor('camera 214') })
+  assert.equal(scoped.hvacDiagnostic, null)
+})
+
+test('assistant: gate clima sulla diagnostica e rifiuto pulito per le richieste di azione', () => {
+  const src = fn('randai-assistant')
+  assert.match(src, /isRandAIClimateQuery\(effectiveQuery\)/)
+  assert.match(src, /isRandAIActionRequest\(effectiveQuery\)/)
+  assert.match(src, /reason: "actions_not_enabled"/)
 })

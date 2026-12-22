@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   buildAssistantRequest, formatAssistantReply, actionTargetsFromReply, assistantErrorMessage,
   buildPrepareRequest, planChangeLines, planCardView, isPlanExpired, formatExecuteResult,
-  gatewayErrorMessage, NO_KNOWLEDGE_TEXT, GATEWAY_ACTIONS,
+  gatewayErrorMessage, NO_KNOWLEDGE_TEXT, ACTIONS_NOT_ENABLED_TEXT, GATEWAY_ACTIONS,
 } from '../src/lib/randai.js'
 import { can, PERM } from '../src/lib/permissions.js'
 // Produttori reali dei payload: le forme sotto NON sono inventate, sono quelle che
@@ -55,6 +55,15 @@ test('format: nessuna conoscenza approvata → testo pulito, mai un crash', () =
   assert.equal(formatAssistantReply(null), NO_KNOWLEDGE_TEXT)
   assert.equal(formatAssistantReply({ ok: false, error: 'randai_unavailable' }), NO_KNOWLEDGE_TEXT)
   assert.equal(formatAssistantReply({ ok: true, found: true, source: 'approved_documentation', documents: [], equipment: [], history: [], memory: [], sensors: [], procedure: null, hvacDiagnostic: null }), NO_KNOWLEDGE_TEXT)
+})
+
+test('format: richiesta di azione (eval 6.4, Q11) → testo «azioni non abilitate», distinto dal «non lo so»', () => {
+  // Forma reale dell'esito actions_not_enabled di randai-assistant (found:false, nessuna scrittura).
+  const payload = { ok: true, found: false, reason: 'actions_not_enabled', intent: 'general', section: null, resolvedQuery: 'ho completato in camera 214: segni tu la segnalazione come completata?', operationalContext: null }
+  assert.equal(formatAssistantReply(payload), ACTIONS_NOT_ENABLED_TEXT)
+  assert.notEqual(ACTIONS_NOT_ENABLED_TEXT, NO_KNOWLEDGE_TEXT)
+  // e una richiesta di azione non produce bersagli per le schede di conferma
+  assert.deepEqual(actionTargetsFromReply(payload), [])
 })
 
 test('format: memoria verificata (forma reale della funzione) con causa, soluzione e fonte', () => {
