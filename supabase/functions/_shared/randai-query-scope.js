@@ -65,6 +65,51 @@ export function detectRandAIIntent(query) {
   return 'general'
 }
 
+// La diagnostica HVAC di zona è una risposta solo se la domanda parla davvero di clima
+// (impianto di climatizzazione della camera/zona). «Acqua calda» è idraulica, non clima,
+// anche se contiene la parola «calda»: senza tema clima e senza conoscenza approvata
+// l'esito onesto è no_approved_knowledge e la diagnostica non viene presentata (eval 6.4, Q6).
+export function isRandAIClimateQuery(query) {
+  const text = normalizeRandAIQuery(query)
+  return (
+    text.includes('fan coil') ||
+    text.includes('fancoil') ||
+    text.includes('ventilconvettor') ||
+    text.includes('climat') ||
+    text.includes('condizion') ||
+    text.includes('termostat') ||
+    text.includes('raffredd') ||
+    text.includes('raffresc') ||
+    text.includes('riscald') ||
+    text.includes('temperatur') ||
+    /\bgradi\b/.test(text) ||
+    /\bsplit\b/.test(text) ||
+    /\baria (calda|fredda)\b/.test(text) ||
+    /\bfa (caldo|freddo)\b/.test(text) ||
+    /\btroppo (caldo|freddo)\b/.test(text)
+  )
+}
+
+// Richiesta di AZIONE rivolta all'assistente («segni tu…», «puoi segnare…», «mettila in
+// attesa…»): il cervello è in sola lettura e le azioni passano dal gateway con conferma
+// umana. Le domande di conoscenza («come si segna…?», «cosa significa … in attesa
+// ricambio?») NON sono richieste di azione: i pattern sono imperativi in seconda persona,
+// valutati solo sulle parole dell'utente (segmento dopo «Follow-up:»/«Richiesta:»).
+export function isRandAIActionRequest(query) {
+  const text = normalizeRandAIQuery(query)
+  const segments = text.split(/follow-up:|richiesta:/)
+  const ask = segments[segments.length - 1]?.trim() || text
+  if (/\bsegn\w*\s+tu\b/.test(ask)) return true
+  if (/\b(segnami|segnalami|marcala|marcalo)\b/.test(ask)) return true
+  if (/\bpuoi\s+(segnare|segnarla|marcare|completare|chiudere|aggiornare|registrare)\b/.test(ask)) return true
+  if (/\b(segna|segni|marca)\w*\s+(la\s+|questa\s+)?segnalazione\b/.test(ask)) return true
+  if (/\b(completa|chiudi|chiudila|chiudilo)\s+(la\s+|questa\s+)?segnalazione\b/.test(ask)) return true
+  if (/\bmetti(la|lo)?\s+in\s+attesa\b/.test(ask)) return true
+  if (/\bcambi\w*\s+(l['’]\s*)?urgenza\b/.test(ask)) return true
+  if (/\bho\s+(completato|finito|terminato)\b/.test(ask) && /\b(segn\w*|marc\w*|puoi|registra|aggiorna)\b/.test(ask)) return true
+  return false
+}
+
 export function filterSensorsBySection(sensors, section) {
   if (!section) return Array.isArray(sensors) ? sensors : []
   return (Array.isArray(sensors) ? sensors : []).filter((sensor) => {
@@ -95,12 +140,16 @@ export function scopeGuidanceForQuery({ query, contextQuery = '', sensors = [], 
     }
   }
 
+  // Stesse regole del routing dell'assistant: niente diagnostica di zona fuori tema clima
+  // (eval 6.4, Q6) e mai come risposta a una richiesta di azione (Q11).
+  const hvacAllowed = !isRandAIActionRequest(resolvedQuery) && isRandAIClimateQuery(resolvedQuery)
+
   return {
     resolvedQuery,
     section,
     intent,
     sensors: scopedSensors,
-    hvacDiagnostic: hvacDiagnostic && (!section || hvacDiagnostic.section === section) ? hvacDiagnostic : null,
+    hvacDiagnostic: hvacAllowed && hvacDiagnostic && (!section || hvacDiagnostic.section === section) ? hvacDiagnostic : null,
     memory,
     procedure,
     history,

@@ -50,6 +50,12 @@ export const ASSISTANT_SOURCE_LABELS = {
 export const NO_KNOWLEDGE_TEXT =
   'Non ho trovato conoscenza approvata per questa richiesta. Prova a riformularla con più dettagli: camera o zona, impianto, sintomo o codice errore.'
 
+// found:false con reason "actions_not_enabled": la richiesta era un'azione («segni tu…?»),
+// non una domanda. L'assistente è in sola lettura e le azioni non sono abilitate:
+// testo pulito e distinto dal «non lo so», mai un errore.
+export const ACTIONS_NOT_ENABLED_TEXT =
+  'Non posso eseguire azioni: lavoro in sola lettura e le azioni di RandAI non sono abilitate. Posso però cercare nella conoscenza approvata: chiedimi pure cosa controllare.'
+
 const HVAC_CONCLUSIONS = {
   'insufficient-data': 'Dati insufficienti per una diagnosi.',
   'check-upstream-data': 'Controlla i dati a monte: una temperatura manca, è offline o non è aggiornata.',
@@ -143,7 +149,7 @@ function formatHistoryItem(item) {
 // found:false è l'esito "nessuna conoscenza approvata": testo pulito, mai un errore.
 export function formatAssistantReply(payload) {
   if (!payload || payload.ok !== true) return NO_KNOWLEDGE_TEXT
-  if (payload.found !== true) return NO_KNOWLEDGE_TEXT
+  if (payload.found !== true) return payload.reason === 'actions_not_enabled' ? ACTIONS_NOT_ENABLED_TEXT : NO_KNOWLEDGE_TEXT
   const blocks = []
   for (const item of payload.memory || []) blocks.push(formatMemoryItem(item))
   if (payload.procedure) blocks.push(formatProcedure(payload.procedure))

@@ -79,7 +79,7 @@ export async function askRandAIDetailed({ hotelId, messages }) {
   const text = formatAssistantReply(payload)
   void logAi(hotelId, {
     feature: 'randai_chat',
-    source: payload.source || (payload.found ? 'randai_assistant' : 'no_approved_knowledge'),
+    source: payload.source || (payload.found ? 'randai_assistant' : (payload.reason || 'no_approved_knowledge')),
     input: { query: request.query },
     output: { text },
     latency: Date.now() - started,
