@@ -38,3 +38,18 @@ verify_jwt = false
 # mai dal browser. Verifica il segreto nel codice, come notify-dispatch.
 [functions.weather-alerts]
 verify_jwt = false
+
+# RandAI (Passo 6): funzioni utente con sessione app (PIN login) — come nel deployment
+# MultiHotel restano verify_jwt=true (JWT verificato dalla piattaforma) e in più ogni
+# funzione controlla nel codice membership attiva e permessi sullo schema `randapp`.
+[functions.randai-assistant]
+verify_jwt = true
+
+[functions.randai-operational-priority]
+verify_jwt = true
+
+[functions.randai-action-gateway]
+verify_jwt = true
+
+[functions.randai-issue-workspace]
+verify_jwt = true
