@@ -9,8 +9,8 @@ import { randaiEnabled, loadRandAI } from '../randai/index.js'
 import Shell from '../ui/Shell.jsx'
 import Login from '../screens/Login.jsx'
 import Recover from '../screens/Recover.jsx'
-import ChangePin from '../screens/ChangePin.jsx'
 const TechnicianPortal = lazyWithRetry(() => import('../screens/TechnicianPortal.jsx'))
+const ChangePin = lazyWithRetry(() => import('../screens/ChangePin.jsx'))
 import { LocalErrors } from '../screens/ErrorLog.jsx'
 import { logError } from '../lib/errorlog.js'
 import { Spinner } from '../ui/kit.jsx'
@@ -291,7 +291,7 @@ export default function App() {
   }
 
   // Primo accesso con PIN base: finché il PIN non è stato cambiato, l'app non si usa.
-  if (ctx.mustChangePin) return <ChangePin ctx={ctx} onDone={(c) => setCtx(c)} />
+  if (ctx.mustChangePin) return <Suspense fallback={<div className="center"><Spinner /></div>}><ChangePin ctx={ctx} onDone={(c) => setCtx(c)} /></Suspense>
 
   return (
     <Shell

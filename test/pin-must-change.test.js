@@ -84,7 +84,10 @@ test('frontend: il login porta il flag nel contesto e App blocca finché non cam
   assert.match(authJs, /action: 'change_pin', current_pin: currentPin, new_pin: newPin/)
   // changePin manda il token di sessione, non la chiave pubblica.
   assert.ok(authJs.includes('Authorization: `Bearer ${token}`'))
-  assert.ok(appJsx.includes('if (ctx.mustChangePin) return <ChangePin ctx={ctx} onDone={(c) => setCtx(c)} />'))
+  assert.ok(appJsx.includes('if (ctx.mustChangePin) return <Suspense'))
+  assert.ok(appJsx.includes('<ChangePin ctx={ctx} onDone={(c) => setCtx(c)} />'))
+  // Schermata caricata lazy come le altre: non appesantisce il bundle principale (limite controllato in CI).
+  assert.ok(appJsx.includes("const ChangePin = lazyWithRetry(() => import('../screens/ChangePin.jsx'))"))
   // La schermata non ha vie di uscita: nessun link alla home o al login.
   assert.doesNotMatch(changePinJsx, /href=/)
   assert.ok(changePinJsx.includes('onDone({ ...ctx, mustChangePin: false })'))
