@@ -1,5 +1,5 @@
 // Login con PIN, tutto lato server. Il browser non vede mai hash né confronta il PIN.
-// Azioni: "directory" (cerca nome, solo se almeno 2 lettere) e "login" (id utente + PIN).
+// Azioni: "directory" (cerca nome, solo se almeno 2 lettere), "login" (id utente + PIN) e "change_pin" (cambio obbligato al primo accesso, solo con sessione valida).
 // Nome pubblicato: "randapp-pin-auth" (nel progetto condiviso "pin-auth" è della vecchia app: NON va toccato).
 // Le tabelle stanno nello schema `randapp`. Postgres diretto (SUPABASE_DB_URL): la chiave service_role via PostgREST
 // risponde 401 alle Edge Function dal 1 ottobre 2026. Solo la sessione passa dall'Auth admin API.
@@ -89,7 +89,7 @@ async function login(req: Request, hotelId: string, userId: string, pin: string)
   const [[profile], [membership], [credential]] = await Promise.all([
     sql`select active from randapp.profiles where auth_user_id = ${userId}`,
     sql`select active from randapp.hotel_memberships where auth_user_id = ${userId} and hotel_id = ${hotelId}`,
-    sql`select pin_hash, failed_attempts, locked_until from randapp.auth_pin_credentials where auth_user_id = ${userId}`,
+    sql`select pin_hash, failed_attempts, locked_until, must_change_pin from randapp.auth_pin_credentials where auth_user_id = ${userId}`,
   ]);
 
   if (!profile || !membership || !credential) return json({ ok: false, error: BAD_LOGIN }, 401);
@@ -128,8 +128,58 @@ async function login(req: Request, hotelId: string, userId: string, pin: string)
   const s = signed.session;
   return json({
     ok: true,
+    must_change_pin: Boolean(credential.must_change_pin),
     session: { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at ?? null },
   });
+}
+
+// ---- Cambio PIN obbligato al primo accesso (azione autenticata "change_pin") ----
+// Chi chiama ha già una sessione valida (quella appena creata dal login): l'identità viene dal token,
+// mai da un user_id nel corpo. Il PIN attuale si verifica con lo stesso confronto bcrypt e gli stessi
+// contatori del login: un PIN attuale sbagliato conta come un tentativo di login fallito.
+// Al successo il flag must_change_pin si spegne qui, lato server.
+async function changePin(req: Request, currentPin: string, newPin: string) {
+  if (!allowLogin(req)) return json({ ok: false, error: "Troppe richieste. Riprova tra un minuto." }, 429);
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return json({ ok: false, error: "Sessione non valida" }, 401);
+  const { data, error } = await admin.auth.getUser(token);
+  const userId = data?.user?.id;
+  if (error || !userId) return json({ ok: false, error: "Sessione non valida" }, 401);
+  if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) {
+    return json({ ok: false, error: "Il PIN deve avere 4 cifre" }, 400);
+  }
+
+  const [[profile], [credential]] = await Promise.all([
+    sql`select active from randapp.profiles where auth_user_id = ${userId}`,
+    sql`select pin_hash, failed_attempts, locked_until from randapp.auth_pin_credentials where auth_user_id = ${userId}`,
+  ]);
+  if (!profile || !credential) return json({ ok: false, error: BAD_LOGIN }, 401);
+  if (!profile.active) return json({ ok: false, error: "Utente disattivato" }, 403);
+
+  if (credential.locked_until && new Date(credential.locked_until).getTime() > Date.now()) {
+    return json({ ok: false, error: "Troppi tentativi. Riprova più tardi." }, 429);
+  }
+
+  const valid = await bcrypt.compare(currentPin, String(credential.pin_hash));
+  if (!valid) {
+    const failures = Number(credential.failed_attempts || 0) + 1;
+    if (failures >= MAX_FAILED) {
+      await sql`update randapp.auth_pin_credentials set failed_attempts = 0, locked_until = ${new Date(Date.now() + LOCK_MS)}, updated_at = now() where auth_user_id = ${userId}`;
+    } else {
+      await sql`update randapp.auth_pin_credentials set failed_attempts = ${failures}, updated_at = now() where auth_user_id = ${userId}`;
+    }
+    return json({ ok: false, error: BAD_LOGIN }, 401);
+  }
+
+  // Nessun helper di policy PIN condiviso: la regola è quella già usata da login e admin (4 cifre).
+  // In più il nuovo PIN non può essere uguale a quello attuale (confronto sullo stesso hash).
+  if (await bcrypt.compare(newPin, String(credential.pin_hash))) {
+    return json({ ok: false, error: "Il nuovo PIN deve essere diverso da quello attuale" }, 400);
+  }
+
+  const hash = await bcrypt.hash(newPin, 10);
+  await sql`update randapp.auth_pin_credentials set pin_hash = ${hash}, failed_attempts = 0, locked_until = null, must_change_pin = false, updated_at = now() where auth_user_id = ${userId}`;
+  return json({ ok: true });
 }
 
 // ---- Accesso Impostazioni con PIN amministratore (6 cifre), come la vecchia app ----
@@ -198,6 +248,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null);
     const action = String(body?.action || "login");
     if (action === "admin_login") return await adminLogin(req, String(body?.pin || "").trim());
+    if (action === "change_pin") return await changePin(req, String(body?.current_pin || "").trim(), String(body?.new_pin || "").trim());
     const hotelId = String(body?.hotel_id || "").trim();
     if (!hotelId || !(await hotelExists(hotelId))) return json({ ok: false, error: "Struttura non valida" }, 400);
 

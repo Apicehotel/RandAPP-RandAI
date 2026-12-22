@@ -84,7 +84,36 @@ export async function loginWithPin({ hotelId, userId, pin }) {
   if (!access_token || !refresh_token) throw new Error('Sessione non disponibile')
   const { error } = await supabase.auth.setSession({ access_token, refresh_token })
   if (error) throw new Error('Sessione non valida. Riprova.')
-  return loadContext(hotelId)
+  const ctx = await loadContext(hotelId)
+  if (!ctx) return ctx
+  // Primo accesso con PIN base: l'app mostra la schermata di cambio obbligato prima dell'uso normale.
+  return { ...ctx, mustChangePin: Boolean(payload.must_change_pin) }
+}
+
+// Cambio PIN obbligato al primo accesso: a differenza delle altre azioni, qui l'Authorization è il token
+// di sessione appena creato (non la chiave pubblica): il server identifica la persona dal token,
+// verifica il PIN attuale e spegne must_change_pin.
+export async function changePin({ currentPin, newPin }) {
+  const { data } = await supabase.auth.getSession()
+  const token = data?.session?.access_token
+  if (!token) throw new Error('Sessione non valida. Riprova.')
+  let response
+  try {
+    response = await fetch(`${functionsUrl}/randapp-pin-auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: publicKey, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: 'change_pin', current_pin: currentPin, new_pin: newPin }),
+    })
+  } catch (e) {
+    logError('accesso', 'change_pin: connessione assente o bloccata', e?.message)
+    throw new Error('Connessione assente. Riprova.')
+  }
+  const payload = await response.json().catch(() => null)
+  if (!response.ok || !payload?.ok) {
+    logError('accesso', `change_pin → ${response.status}: ${payload?.error || 'risposta non valida'}`, '', { status: response.status })
+    throw new Error(payload?.error || `Errore nel cambio PIN (${response.status}). Vedi il registro errori.`)
+  }
+  return payload
 }
 
 // Ruolo e permessi si leggono dal database, non dalla risposta del login.

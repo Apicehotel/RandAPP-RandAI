@@ -55,9 +55,9 @@ Deno.serve(async (req: Request) => {
       const hash = await bcrypt.hash(pin, 10);
       await sql`
         insert into randapp.auth_pin_credentials (auth_user_id, pin_hash, failed_attempts, locked_until, must_change_pin, updated_at)
-        values (${userId}, ${hash}, 0, null, false, now())
+        values (${userId}, ${hash}, 0, null, true, now())
         on conflict (auth_user_id) do update
-          set pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = null, must_change_pin = false, updated_at = now()`;
+          set pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = null, must_change_pin = true, updated_at = now()`;
       return json({ ok: true });
     }
 
@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
         await sql.begin(async (tx) => {
           await tx`insert into randapp.profiles (auth_user_id, display_name) values (${id}, ${name})`;
           await tx`insert into randapp.hotel_memberships (auth_user_id, hotel_id, role) values (${id}, ${hotelId}, ${role})`;
-          await tx`insert into randapp.auth_pin_credentials (auth_user_id, pin_hash) values (${id}, ${hash})`;
+          await tx`insert into randapp.auth_pin_credentials (auth_user_id, pin_hash, must_change_pin) values (${id}, ${hash}, true)`;
         });
       } catch (e) {
         await admin.auth.admin.deleteUser(id);
