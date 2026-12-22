@@ -42,6 +42,7 @@ export const PERM = {
   TECHNICIANS_VIEW: 'technicians.view',
   TECHNICIANS_MANAGE: 'technicians.manage',
   NOTIFICATIONS_MANAGE: 'notifications.manage',
+  RANDAI_USE: 'randai.use',
   ADMIN: 'admin.access',
 }
 
