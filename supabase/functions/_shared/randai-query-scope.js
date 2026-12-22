@@ -110,6 +110,80 @@ export function isRandAIActionRequest(query) {
   return false
 }
 
+// Pertinenza tematica delle procedure approvate (eval 6.4, Q6 secondo aggancio):
+// il numero camera, la parola «camera» e il nome di sezione (Jazz/Wine) da soli NON
+// presentano una procedura come risposta a una domanda su un altro tema («acqua calda
+// 212» agganciava la procedura di riconoscimento camere). Una procedura è pertinente
+// solo se la domanda condivide con lei almeno un termine tematico vero (keyword,
+// categoria, area o sintomo non generici), oppure se la domanda parla SOLO di
+// camera/sezione (riconoscimento/numerazione: «212 è Jazz o Wine? E la 1101?»),
+// senza altri termini di contenuto che la procedura non copre. Fail-closed: nel
+// dubbio la procedura non viene presentata e l'esito resta no_approved_knowledge.
+const RANDAI_GENERIC_WORDS = new Set(['camera', 'camere', 'stanza', 'stanze', 'room', 'rooms', 'piano', 'piani'])
+const RANDAI_SECTION_WORDS = new Set(['jazz', 'wine'])
+const RANDAI_QUESTION_WORDS = new Set([
+  'cosa', 'come', 'dove', 'quando', 'perche', 'quale', 'quali', 'quanto', 'quanta', 'quanti', 'quante',
+  'nella', 'nelle', 'nello', 'della', 'delle', 'dello', 'sono', 'anche', 'questa', 'questo', 'quella',
+  'quello', 'controllo', 'controllare', 'verifica', 'verificare', 'guardo', 'guardare', 'prima', 'dopo',
+  // vocabolario di riconoscimento/numerazione: è il tema stesso della domanda Q2
+  'numerazione', 'riconoscimento', 'riconosco', 'riconoscere', 'distinguo', 'distinguere',
+  'sezione', 'sezioni', 'cifre', 'numero', 'numeri', 'zona', 'zone',
+])
+
+function randAIWords(value) {
+  return normalizeRandAIQuery(value).split(/[^a-z0-9']+/).filter(Boolean)
+}
+
+function isWeakRandAIToken(token) {
+  const words = randAIWords(token)
+  return words.length > 0 && words.every((word) => /^\d+$/.test(word) || RANDAI_GENERIC_WORDS.has(word) || RANDAI_SECTION_WORDS.has(word))
+}
+
+// Termini di contenuto della domanda: tutto ciò che non è numero camera, parola
+// generica, nome di sezione o parola interrogativa/di servizio.
+export function randAIQueryTopicWords(query) {
+  return [...new Set(randAIWords(query).filter((word) => (
+    word.length > 3 &&
+    !/^\d+$/.test(word) &&
+    !RANDAI_GENERIC_WORDS.has(word) &&
+    !RANDAI_SECTION_WORDS.has(word) &&
+    !RANDAI_QUESTION_WORDS.has(word)
+  )))]
+}
+
+// Punteggio di pertinenza di una procedura approvata rispetto alla domanda.
+// 0 = non pertinente, non va presentata. I match deboli (numero camera, «camera»,
+// Jazz/Wine) contano solo per domande di solo riconoscimento/numerazione.
+export function scoreRandAIProcedure(procedure, query) {
+  const text = normalizeRandAIQuery(query)
+  let strongScore = 0
+  const weakWords = new Set()
+  const coveredWords = new Set()
+  const consider = (token, points) => {
+    const normalized = normalizeRandAIQuery(token).trim()
+    if (!normalized || !text.includes(normalized)) return
+    for (const word of randAIWords(normalized)) coveredWords.add(word)
+    // i match deboli contano per parole distinte coperte (212+Wine batte solo Wine)
+    if (isWeakRandAIToken(normalized)) for (const word of randAIWords(normalized)) weakWords.add(word)
+    else strongScore += points
+  }
+  for (const keyword of procedure?.keywords || []) {
+    consider(keyword, normalizeRandAIQuery(keyword).includes(' ') ? 3 : 2)
+  }
+  for (const field of [procedure?.category, procedure?.area, procedure?.symptom]) consider(field, 3)
+  if (strongScore > 0) return strongScore + weakWords.size
+  if (weakWords.size === 0) return 0
+  const uncoveredTopic = randAIQueryTopicWords(query).filter((word) => !coveredWords.has(word))
+  return uncoveredTopic.length === 0 ? weakWords.size : 0
+}
+
+// Il contesto sensori (temperature) è una risposta solo per domande di clima o sui
+// sensori stessi: «acqua calda» contiene «cald» e agganciava i sensori via RPC.
+export function isRandAISensorContextQuery(query) {
+  const text = normalizeRandAIQuery(query)
+  return isRandAIClimateQuery(query) || /\b(sensor|sond)/.test(text)
+}
+
 export function filterSensorsBySection(sensors, section) {
   if (!section) return Array.isArray(sensors) ? sensors : []
   return (Array.isArray(sensors) ? sensors : []).filter((sensor) => {
@@ -148,10 +222,13 @@ export function scopeGuidanceForQuery({ query, contextQuery = '', sensors = [], 
     resolvedQuery,
     section,
     intent,
-    sensors: scopedSensors,
+    // Sensori di temperatura solo per domande di clima/sensori, non per «acqua calda».
+    sensors: isRandAISensorContextQuery(resolvedQuery) ? scopedSensors : [],
     hvacDiagnostic: hvacAllowed && hvacDiagnostic && (!section || hvacDiagnostic.section === section) ? hvacDiagnostic : null,
     memory,
-    procedure,
+    // Procedura presentata solo se tematicamente pertinente: il solo numero camera
+    // non basta (Q6), il riconoscimento camere resta per le domande Q2.
+    procedure: procedure && scoreRandAIProcedure(procedure, resolvedQuery) > 0 ? procedure : null,
     history,
   }
 }

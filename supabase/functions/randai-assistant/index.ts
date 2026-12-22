@@ -2,7 +2,9 @@
 // casi, procedure approvate, documenti, impianti, sensori, diagnostica HVAC per zone).
 // Recupero deterministico: nessun LLM scrive le risposte. Messa a punto dall'eval 6.4:
 // la diagnostica HVAC di zona risponde solo a domande di clima (Q6) e le richieste di
-// azione ricevono un rifiuto pulito «actions_not_enabled», senza scritture (Q11).
+// azione ricevono un rifiuto pulito «actions_not_enabled», senza scritture (Q11) e le
+// procedure approvate si presentano solo se tematicamente pertinenti: il solo numero
+// camera non aggancia la regola di numerazione a un altro tema (Q6, secondo aggancio).
 // Port della funzione MultiHotel
 // omonima (v16), adattata allo schema `randapp` (issues/interventions/sensors al posto
 // delle vecchie tabelle operative). L'azione diagnostica OpenAI dell'originale NON è
@@ -11,7 +13,7 @@
 // "diagnostic_disabled" senza chiamate di rete. Nome pubblicato: "randai-assistant".
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildHvacDiagnostic, inferHvacMode, selectHvacZone } from "../_shared/hvac-routing.js";
-import { detectRandAIIntent, detectRandAISection, filterSensorsBySection, isRandAIActionRequest, isRandAIClimateQuery, resolveRandAIQuery } from "../_shared/randai-query-scope.js";
+import { detectRandAIIntent, detectRandAISection, filterSensorsBySection, isRandAIActionRequest, isRandAIClimateQuery, isRandAISensorContextQuery, randAIQueryTopicWords, resolveRandAIQuery, scoreRandAIProcedure } from "../_shared/randai-query-scope.js";
 import { buildContextQuery, clientContextSummary, sanitizeOperationalContext } from "../_shared/randai-operational-context.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -26,12 +28,6 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const normalize = (value: unknown) => String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-function scoreProcedure(item: any, query: string) {
-  const text = normalize(query); let score = 0;
-  for (const keyword of item.keywords || []) { const token = normalize(keyword); if (token && text.includes(token)) score += token.includes(" ") ? 3 : 2; }
-  for (const field of [item.category, item.area, item.symptom]) { const token = normalize(field); if (token && text.includes(token)) score += 3; }
-  return score;
-}
 function scoreHistory(item: any, query: string, procedure: any) {
   const words = normalize(query).split(/\s+/).filter((word) => word.length > 3);
   const haystack = normalize([item.location, item.camera, item.category, item.categoria, item.description, item.note, item.completion_note, item.pezzo_nome, item.pezzo_sostituito, item.sezione].join(" "));
@@ -145,7 +141,9 @@ Deno.serve(async (req: Request) => {
     ]);
     if (memoryResult.error) throw memoryResult.error;
     const rawSensors = sensorResult.error ? [] : (sensorResult.data || []);
-    const sensors = intent === "location" ? [] : filterSensorsBySection(rawSensors, section);
+    // Sensori di temperatura solo per domande di clima/sensori: «acqua calda» contiene
+    // «cald» e li agganciava via RPC anche fuori tema (eval 6.4, Q6).
+    const sensors = intent === "location" || !isRandAISensorContextQuery(effectiveQuery) ? [] : filterSensorsBySection(rawSensors, section);
     const hvacDiagnostic = rawHvacDiagnostic && (!section || rawHvacDiagnostic.section === section) ? rawHvacDiagnostic : null;
     const memory = intent === "location" ? [] : (memoryResult.data || []);
     if (memory.length > 0) return json({ ok: true, found: true, source: "verified_memory", intent, section, resolvedQuery: effectiveQuery, operationalContext, memory: memory.map((item: any) => ({ id:item.id, hotelId:item.hotel_id, equipmentId:item.equipment_id, area:item.area, category:item.category, symptom:item.symptom, errorCode:item.error_code, cause:item.cause, solution:item.solution, confidence:item.confidence, confirmationCount:item.confirmation_count, failureCount:item.failure_count, sourceLabel:item.source_label, lastConfirmedAt:item.last_confirmed_at })), sensors, hvacDiagnostic, procedure:null, equipment:[], history:[], documents:[] });
@@ -158,7 +156,7 @@ Deno.serve(async (req: Request) => {
       admin.rpc("randai_search_document_chunks", { p_hotel_id:hotelId, p_query:effectiveQuery, p_limit:5 }),
     ]);
     if (proceduresResult.error) throw proceduresResult.error; if (equipmentResult.error) throw equipmentResult.error;
-    const ranked = (proceduresResult.data || []).map((procedure:any) => ({ procedure, score:scoreProcedure(procedure, effectiveQuery) })).filter((entry:any) => entry.score > 0).sort((a:any,b:any) => b.score-a.score);
+    const ranked = (proceduresResult.data || []).map((procedure:any) => ({ procedure, score:scoreRandAIProcedure(procedure, effectiveQuery) })).filter((entry:any) => entry.score > 0).sort((a:any,b:any) => b.score-a.score);
     const procedure = intent === "location" ? null : ranked[0]?.procedure;
     const documents = documentsResult.error ? [] : (documentsResult.data || []);
     const queryText = normalize(effectiveQuery);
@@ -166,7 +164,7 @@ Deno.serve(async (req: Request) => {
       if (!equipmentMatchesSection(item, section)) return false;
       const haystack=normalize([item.name,item.category,item.location,item.description,...(item.randai_equipment_serves || []).map((entry:any) => entry.served_area)].join(" "));
       if (intent === "location" && section) return haystack.includes(section) && (haystack.includes("climat") || haystack.includes("condizion") || queryText.includes("motore"));
-      return (procedure?.category && normalize(item.category)===normalize(procedure.category)) || (procedure?.area && haystack.includes(normalize(procedure.area))) || queryText.split(/\s+/).some((word)=>word.length>3 && haystack.includes(word));
+      return (procedure?.category && normalize(item.category)===normalize(procedure.category)) || (procedure?.area && haystack.includes(normalize(procedure.area))) || randAIQueryTopicWords(effectiveQuery).some((word)=>haystack.includes(word));
     });
     if (!procedure && documents.length === 0 && sensors.length === 0 && !hvacDiagnostic && equipment.length === 0) return json({ ok:true, found:false, reason:"no_approved_knowledge", intent, section, resolvedQuery: effectiveQuery, operationalContext });
 
