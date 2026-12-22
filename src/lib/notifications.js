@@ -12,6 +12,7 @@ export const KINDS = [
   { id: 'sensor_alert', label: 'Sensore in allerta', icon: 'thermo', group: 'Sensori' },
   { id: 'sensor_stale', label: 'Sensori che non arrivano più', icon: 'thermo', group: 'Sensori' },
   { id: 'sync_stopped', label: 'Sincronizzazione sensori ferma', icon: 'thermo', group: 'Sensori' },
+  { id: 'weather_alert', presentOnly: true, label: 'Meteo operativo', icon: 'alert', group: 'Operatività' },
 ]
 export const kindOf = (id) => KINDS.find((k) => k.id === id) || { id, label: 'Notifica', icon: 'alert', group: '' }
 export const kindGroups = () => [...new Set(KINDS.map((k) => k.group))].map((name) => ({ name, kinds: KINDS.filter((k) => k.group === name) }))

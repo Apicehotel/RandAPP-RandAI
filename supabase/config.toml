@@ -33,3 +33,8 @@ verify_jwt = false
 # Verifica il segreto nel codice, come notify-dispatch.
 [functions.send-urgenza-whatsapp]
 verify_jwt = false
+
+# Worker meteo operativo: chiamato da pg_cron (seed 07_weather_cron.sql) con x-sync-secret,
+# mai dal browser. Verifica il segreto nel codice, come notify-dispatch.
+[functions.weather-alerts]
+verify_jwt = false
