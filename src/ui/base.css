@@ -493,10 +493,10 @@ a.btn, .hub-link, .card.issue, a.card, .drawer a, nav a { color: inherit; }
 @media (max-width: 420px) { .dayshift { grid-template-columns: 1fr; } }
 
 /* Login come nella vecchia app: schermata unica Utente + PIN */
-.login { gap: calc(var(--gap) * 1.5); }
-.login-brand { display: grid; justify-items: center; gap: 4px; text-align: center; }
-.login-brand h1 { margin: 6px 0 0; font-size: clamp(2rem, 9vw, 2.6rem); letter-spacing: -0.04em; line-height: 1; }
-.login-card { padding: calc(var(--gap) * 1.5); border-radius: calc(var(--radius) * 1.5); gap: var(--gap); }
+.login { gap: var(--gap); }
+.login-brand { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.login-brand h1 { margin: 2px 0 0; font-size: clamp(2rem, 9vw, 2.6rem); letter-spacing: -0.04em; line-height: 1; }
+.login-card { padding: calc(var(--gap) * 1.25); border-radius: calc(var(--radius) * 1.5); gap: var(--gap); }
 .login-card header h2 { margin: 0; font-size: 1.5rem; }
 @media (pointer: coarse) {
   .login-card .input { font-size: max(16px, var(--fs)); }
@@ -528,8 +528,10 @@ a.btn, .hub-link, .card.issue, a.card, .drawer a, nav a { color: inherit; }
 .login-settings small { color: var(--text-2); font-size: var(--fs-sm); }
 .login-settings i { font-style: normal; font-size: 22px; color: var(--accent); }
 .login-back { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0 0 6px; }
-.login-tools { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-list); }
-.login-tools .btn { min-width: 0; font-size: var(--fs-sm); padding-inline: 6px; }
+/* Strumenti di servizio (registro errori, prova collegamento): riga discreta sotto la scheda, fuori dal flusso di accesso */
+.login-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px var(--gap-tight); }
+.login-foot-btn { border: 0; background: none; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; padding: 6px 4px; cursor: pointer; }
+.login-foot-sep { color: var(--text-2); }
 
 /* Login: rotella impostazioni accanto allo switch chiaro/scuro, in alto a destra */
 .login-corner { position: fixed; z-index: 40; top: max(10px, calc(env(safe-area-inset-top) + 6px)); right: max(10px, calc(env(safe-area-inset-right) + 6px)); display: flex; align-items: center; gap: 2px; }
