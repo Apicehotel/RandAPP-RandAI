@@ -23,6 +23,12 @@ export const setRolePermission = (hotelId, role, permission, on) =>
 export const usage = (hotelId) => rpc('admin_usage', { p_hotel: hotelId }, 'Impossibile leggere i consumi')
 export const notificationOverview = (hotelId) => rpc('admin_notification_overview', { p_hotel: hotelId }, 'Impossibile leggere le notifiche')
 
+// Canale WhatsApp in entrata per struttura (migrazione 0057): stati di tutte le strutture
+// e interruttore admin. La tabella whatsapp_channels è chiusa al browser: passano le RPC.
+export const whatsappChannels = async (hotelId) => (await rpc('admin_whatsapp_channels', { p_hotel: hotelId }, 'Impossibile leggere i canali WhatsApp')) || []
+export const setWhatsappChannelEnabled = (hotelId, targetHotelId, enabled) =>
+  rpc('admin_whatsapp_channel_set', { p_hotel: hotelId, p_target_hotel: targetHotelId, p_enabled: enabled }, 'Impossibile cambiare il canale WhatsApp')
+
 export async function setChannelEnabled(hotelId, channel, enabled) {
   const { error } = await supabase.from('notification_channels').update({ enabled }).eq('hotel_id', hotelId).eq('channel', channel)
   if (error) throw new Error('Impossibile cambiare il canale')
