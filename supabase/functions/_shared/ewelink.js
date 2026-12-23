@@ -150,8 +150,12 @@ const num = (v) => {
 // clientId, redirectUrl, grantType, state, nonce, seq e `authorization` = firma HMAC-SHA256
 // (base64) della stringa "<appId>_<seq>" con l'app secret.
 // Scambio code: POST /v2/user/oauth/token, corpo {redirectUrl, code, grantType} firmato
-// (header Authorization: Sign <firma del corpo>, X-CK-Appid). Risposta: data.at / data.rt.
-// Rinnovo: POST /v2/user/refresh, corpo {rt} firmato allo stesso modo. Risposta: data.at / data.rt.
+// (header Authorization: Sign <firma del corpo>, X-CK-Appid). ATTENZIONE alle forme della
+// risposta, diverse per interfaccia (doc. ufficiale OAuth2.0 + doc. User Management della
+// libreria ufficiale): lo scambio code risponde data.accessToken / data.refreshToken /
+// data.region, mentre login e rinnovo (POST /v2/user/refresh, corpo {rt}) rispondono
+// data.at / data.rt. signedPost accetta entrambe le forme.
+// Il `code` vale solo 30 secondi: scaduto (o già usato) l'interfaccia risponde error 405.
 // I token NON passano mai da qui in chiaro verso log o risposte: chi chiama li salva nei segreti.
 
 const randomNonce = (size = 8) => {
@@ -189,12 +193,18 @@ async function signedPost(cfg, region, path, payload, fetchImpl) {
     body,
   })
   const json = await res.json().catch(() => ({}))
-  if (json.error !== 0 || !json.data?.at) {
-    throw new Error(`Chiamata eWeLink ${path} non riuscita (codice ${json.error ?? res.status})`)
+  // Forme diverse per interfaccia: scambio code -> accessToken/refreshToken,
+  // login e rinnovo -> at/rt. Prima si leggeva solo at/rt e lo scambio code,
+  // pur riuscito (error 0), veniva scartato perché il token «non c'era».
+  const accessToken = json.data?.at || json.data?.accessToken
+  const refreshToken = json.data?.rt || json.data?.refreshToken || null
+  if (json.error !== 0 || !accessToken) {
+    const detail = typeof json.msg === 'string' && json.msg ? `, msg: ${json.msg}` : ''
+    throw new Error(`Chiamata eWeLink ${path} non riuscita (codice ${json.error ?? res.status}${detail})`)
   }
   return {
-    accessToken: json.data.at,
-    refreshToken: json.data.rt || null,
+    accessToken,
+    refreshToken,
     region: json.data.region || region,
   }
 }
