@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { deleteBooking, listBookings, getBooking, setBookingCheck, setBookingOp, updateBookingStatus } from '../data/planning.js'
 import { getSaleConfig } from '../data/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
+import { usePlanningRealtime } from '../lib/planning-realtime.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
   CHECK_STATES, addDaysIso, bookingStatusLabel, bookingsToPrepare, checkLabel, checksReady, dayLabel, prepDay, prepStats,
@@ -98,6 +99,7 @@ export function PrepList({ ctx }) {
   const from = view === 'giorno' ? anchor : weekStartIso(anchor)
   const days = view === 'giorno' ? [anchor] : weekDaysIso(from)
   const { data, error, loading, reload } = useAsync(() => listBookings(ctx.hotelId, from), [ctx.hotelId, from])
+  usePlanningRealtime(ctx.hotelId, reload)
   const step = view === 'giorno' ? 1 : 7
   const label = view === 'giorno' ? dayLabel(anchor) : `${dayLabel(days[0])} – ${dayLabel(days[6])}`
 
@@ -145,6 +147,7 @@ export function SaleList({ ctx }) {
   const grid = monthGrid(month)
   const from = grid[0][0]
   const { data, error, loading, reload } = useAsync(() => listBookings(ctx.hotelId, from), [ctx.hotelId, from])
+  usePlanningRealtime(ctx.hotelId, reload)
   const live = (data || []).filter((b) => b.status !== 'annullata')
   const on = (d) => live.filter((b) => eventOnDay(b, d)).sort((a, b) => a.room.localeCompare(b.room))
   const dayRows = on(day)
@@ -202,6 +205,7 @@ export function SaleList({ ctx }) {
 
 export function SaleDetail({ ctx, id }) {
   const { data: item, error, loading, reload } = useAsync(() => getBooking(ctx.hotelId, id), [ctx.hotelId, id])
+  usePlanningRealtime(ctx.hotelId, reload)
   const { data: config } = useAsync(() => getSaleConfig(ctx.hotelId), [ctx.hotelId])
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')

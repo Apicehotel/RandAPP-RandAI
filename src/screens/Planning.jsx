@@ -1,5 +1,6 @@
 import { listWorkDays, listBookings } from '../data/planning.js'
 import { useAsync } from '../lib/hooks.js'
+import { usePlanningRealtime } from '../lib/planning-realtime.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
   addDaysIso, dayLabel, dayStats, eventOnDay, prepStats, shiftLabel, shortDate, todayIso, weekDaysIso, weekStartIso,
@@ -30,13 +31,14 @@ export default function Planning({ ctx }) {
   const showSale = can(ctx.permissions, PERM.PLANNING_SALE_VIEW)
   const today = todayIso()
   const from = today
-  const { data, error, loading } = useAsync(async () => {
+  const { data, error, loading, reload } = useAsync(async () => {
     const [days, bookings] = await Promise.all([
       showWork ? listWorkDays(ctx.hotelId, { from: today, to: today }) : Promise.resolve([]),
       showSale ? listBookings(ctx.hotelId, from) : Promise.resolve([]),
     ])
     return { days, bookings }
   }, [ctx.hotelId, showWork, showSale, today, from])
+  usePlanningRealtime(ctx.hotelId, reload)
 
   if (loading && !data) return <Spinner />
   if (error) return <div className="page"><ErrorText>{error}</ErrorText></div>

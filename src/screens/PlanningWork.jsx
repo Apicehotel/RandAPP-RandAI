@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayNote, setWorkDayStatus, setWorkDayStatusFollowing } from '../data/planning.js'
 import { listStaff } from '../data/forms.js'
 import { staffNames } from '../lib/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
+import { usePlanningRealtime } from '../lib/planning-realtime.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
   addDaysIso, dayLabel, dayStats, followingOpenDays, liveDays, rangeDaysIso, shortDate, todayIso, weekStartIso, workDayLabel, workDaysOn,
@@ -185,6 +186,7 @@ function WorkWeek({ ctx }) {
     () => listWorkDays(ctx.hotelId, { from: start, to: days[days.length - 1] }),
     [ctx.hotelId, start, weeks],
   )
+  usePlanningRealtime(ctx.hotelId, reload)
   const rows = data || []
 
   return (
@@ -239,8 +241,10 @@ export function WorkList({ ctx }) {
 }
 
 export function WorkDetail({ ctx, id }) {
-  const { data: item, error, loading } = useAsync(() => getWork(ctx.hotelId, id), [ctx.hotelId, id])
+  const { data: item, error, loading, reload: reloadItem } = useAsync(() => getWork(ctx.hotelId, id), [ctx.hotelId, id])
   const { data: daysData, reload } = useAsync(() => listWorkDaysOf(ctx.hotelId, id), [ctx.hotelId, id])
+  const reloadAll = useCallback(() => { reloadItem(); reload() }, [reloadItem, reload])
+  usePlanningRealtime(ctx.hotelId, reloadAll)
   const { data: staff } = useAsync(() => listStaff(ctx.hotelId), [ctx.hotelId])
   const canUpdate = can(ctx.permissions, PERM.PLANNING_WORK_UPDATE)
 
