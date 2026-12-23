@@ -117,6 +117,23 @@ export function dayStats(rows, iso) {
   }
 }
 
+// ---- Modifica di un lavoro: giorni aggiunti e tolti rispetto alla selezione.
+export function workDaysDiff(currentDays, selectedDays) {
+  const cur = new Set(currentDays || [])
+  const sel = new Set(selectedDays || [])
+  return {
+    add: [...sel].filter((d) => !cur.has(d)).sort(),
+    remove: [...cur].filter((d) => !sel.has(d)).sort(),
+  }
+}
+
+// Giorni già segnati (fatto / da finire) che la modifica toglierebbe: il loro stato si
+// perderebbe, quindi l'app chiede una conferma in più (come nella vecchia app).
+export const markedDaysRemoved = (dayRows, selectedDays) => {
+  const sel = new Set(selectedDays || [])
+  return liveDays(dayRows).filter((r) => !sel.has(r.day) && (r.status === 'fatto' || r.status === 'da_finire'))
+}
+
 // ================================================================ Planning Sale: preparazione, stato e check
 // La lista operativa segue il giorno di PREPARAZIONE; il calendario segue le date dell'EVENTO.
 export const prepDay = (b) => b.prep_date || b.date_from

@@ -65,6 +65,7 @@ Aggiornare sempre questa tabella e la sezione equivalente del README dopo un dep
 | `0044` appuntamento tecnico | **Applicata** (2026-11-20): `issues.appointment_at` (nessun grant al browser, scritta solo da `portal_event`), `technician_events.arrival_at`, tipo evento `arrival_set`; `portal_event` con data, link esteso a appuntamento + 12 h; funzioni portale sempre revocate a tutti. |
 | `0045` durata link tecnico | **Applicata** (2026-11-20): scadenza = appuntamento + 15 gg e inizio intervento + 15 gg; `revoke_technician_links` (`issues.update`). |
 | `0058` cestino planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): funzioni `planning_work_delete` (`planning_work.update`) e `sale_booking_delete` (`planning_sale.update`); le DELETE passano dai trigger del cestino (0036). |
+| `0059` modifica lavoro planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): funzione `planning_work_update` (`planning_work.update`) per descrizione/categoria/assegnatari/giorni; i giorni tolti passano dal cestino (0036). |
 
 **Regola:** se il codice assume una migrazione non ancora applicata, **non redeployare** la funzione edge / non far entrare utenti sui nuovi ruoli finché la migrazione non è sul DB — oppure documenta lo scarto in STATO e lascia un fallback.
 

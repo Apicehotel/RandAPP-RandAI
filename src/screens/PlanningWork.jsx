@@ -186,7 +186,10 @@ export function WorkDetail({ ctx, id }) {
     <div className="page">
       <a href="#/planning/work">← Planning Lavori</a>
       <div className="card stack">
-        <h1>{item.description}</h1>
+        <div className="row">
+          <h1>{item.description}</h1>
+          {canUpdate && <a href={`#/planning/work/edit/${item.id}`}>Modifica</a>}
+        </div>
         {item.category && <div><Badge>{item.category}</Badge></div>}
         {item.assignee_ids?.length > 0 && <div className="muted">Assegnato a: {staffNames(staff, item.assignee_ids).join(', ') || `${item.assignee_ids.length} persone`}</div>}
         <div className="muted">{rows.length} giorn{rows.length === 1 ? 'o' : 'i'}: {rows.map((r) => `${shortDate(r.day)} (${workDayLabel(r.status).toLowerCase()})`).join(' · ')}</div>
