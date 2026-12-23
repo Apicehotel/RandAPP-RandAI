@@ -67,6 +67,7 @@ Aggiornare sempre questa tabella e la sezione equivalente del README dopo un dep
 | `0058` cestino planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): funzioni `planning_work_delete` (`planning_work.update`) e `sale_booking_delete` (`planning_sale.update`); le DELETE passano dai trigger del cestino (0036). |
 | `0059` modifica lavoro planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): funzione `planning_work_update` (`planning_work.update`) per descrizione/categoria/assegnatari/giorni; i giorni tolti passano dal cestino (0036). |
 | `0060` nota giorno planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): colonna `planning_work_days.note` (max 500) e funzione `planning_work_day_note` (`planning_work.update`). |
+| `0061` applica ai giorni successivi | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): funzione `planning_work_day_set_following` (`planning_work.update`): stesso stato (Da finire/Fatto) sui giorni successivi ancora aperti dello stesso lavoro; i «fatto» non si riaprono, gli annullati non si toccano. |
 
 
 **Regola:** se il codice assume una migrazione non ancora applicata, **non redeployare** la funzione edge / non far entrare utenti sui nuovi ruoli finché la migrazione non è sul DB — oppure documenta lo scarto in STATO e lascia un fallback.

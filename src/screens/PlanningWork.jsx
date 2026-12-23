@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayNote, setWorkDayStatus } from '../data/planning.js'
+import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayNote, setWorkDayStatus, setWorkDayStatusFollowing } from '../data/planning.js'
 import { listStaff } from '../data/forms.js'
 import { staffNames } from '../lib/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
-  addDaysIso, dayLabel, dayStats, liveDays, shortDate, todayIso, weekDaysIso, weekStartIso, workDayLabel, workDaysOn,
+  addDaysIso, dayLabel, dayStats, followingOpenDays, liveDays, shortDate, todayIso, weekDaysIso, weekStartIso, workDayLabel, workDaysOn,
 } from '../lib/planning.js'
 import { Badge, Button, ErrorText, Spinner } from '../ui/kit.jsx'
 import { PrepList } from './PlanningSale.jsx'
@@ -67,19 +67,42 @@ export function TrashCard({ text, onDelete, backHref }) {
 const time = (iso) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 
 // Una riga = un giorno di un lavoro, con le sue azioni (✓ Fatto · Da finire · Annulla giorno).
-export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
+// `following` = quanti giorni successivi ancora aperti ha lo stesso lavoro: dopo aver
+// segnato Fatto/Da finire la riga propone di applicare lo stesso stato anche a loro (0061).
+export function WorkDayRow({ row, canUpdate, onChanged, showDay = false, following = 0 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editingNote, setEditingNote] = useState(false)
   const [noteText, setNoteText] = useState('')
+  const [offer, setOffer] = useState(null)
+  const [appliedMsg, setAppliedMsg] = useState('')
   const done = row.status === 'fatto'
   const finish = row.status === 'da_finire'
 
   const act = async (status) => {
     setBusy(true)
     setError('')
+    setAppliedMsg('')
     try {
       await setWorkDayStatus(row.id, status)
+      setOffer((status === 'fatto' || status === 'da_finire') && following > 0 ? status : null)
+      await onChanged?.()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const applyFollowing = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const count = await setWorkDayStatusFollowing(row.id, offer)
+      setOffer(null)
+      setAppliedMsg(count > 0
+        ? `Applicato anche a ${count} giorn${count === 1 ? 'o' : 'i'} successiv${count === 1 ? 'o' : 'i'}`
+        : 'Nessun altro giorno da aggiornare')
       await onChanged?.()
     } catch (e) {
       setError(e.message)
@@ -125,6 +148,14 @@ export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
           <Button variant="primary" disabled={busy} onClick={() => act('fatto')}>✓ Fatto</Button>
         </div>
       )}
+      {canUpdate && offer && (
+        <div className="row dayrow-actions">
+          <span className="muted">Applicare «{workDayLabel(offer)}» anche ai {following} giorn{following === 1 ? 'o' : 'i'} successiv{following === 1 ? 'o' : 'i'}?</span>
+          <Button disabled={busy} onClick={() => setOffer(null)}>No</Button>
+          <Button variant="primary" disabled={busy} onClick={applyFollowing}>Applica anche ai successivi</Button>
+        </div>
+      )}
+      {appliedMsg && <small className="ok-text">{appliedMsg}</small>}
       {canUpdate && !editingNote && (
         <div className="row">
           <Button disabled={busy} onClick={() => { setNoteText(row.note || ''); setEditingNote(true) }}>{row.note ? 'Modifica nota' : 'Aggiungi nota'}</Button>
@@ -169,7 +200,7 @@ function WorkWeek({ ctx }) {
           <h2>{dayLabel(d)}{d === today ? ' · oggi' : ''}</h2>
           {workDaysOn(rows, d).length ? (
             <div className="list">
-              {workDaysOn(rows, d).map((r) => <WorkDayRow key={r.id} row={r} canUpdate={canUpdate} onChanged={reload} />)}
+              {workDaysOn(rows, d).map((r) => <WorkDayRow key={r.id} row={r} canUpdate={canUpdate} onChanged={reload} following={followingOpenDays(rows, r).length} />)}
             </div>
           ) : <p className="muted">Nessun lavoro.</p>}
         </section>
@@ -227,7 +258,7 @@ export function WorkDetail({ ctx, id }) {
       </div>
       <h2>Giorni</h2>
       <div className="list">
-        {rows.map((r) => <WorkDayRow key={r.id} row={r} canUpdate={canUpdate} onChanged={reload} showDay />)}
+        {rows.map((r) => <WorkDayRow key={r.id} row={r} canUpdate={canUpdate} onChanged={reload} showDay following={followingOpenDays(rows, r).length} />)}
       </div>
       {canUpdate && (
         <TrashCard

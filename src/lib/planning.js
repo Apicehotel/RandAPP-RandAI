@@ -134,6 +134,14 @@ export const markedDaysRemoved = (dayRows, selectedDays) => {
   return liveDays(dayRows).filter((r) => !sel.has(r.day) && (r.status === 'fatto' || r.status === 'da_finire'))
 }
 
+// Giorni successivi ancora aperti dello stesso lavoro: sono quelli che
+// «Applica anche ai giorni successivi» (0061) può raggiungere. I giorni già
+// «fatto» non si riaprono e gli annullati non si contano.
+export const followingOpenDays = (rows, row) =>
+  liveDays(rows).filter(
+    (r) => r.work_id === row.work_id && r.day > row.day && (r.status === 'da_fare' || r.status === 'da_finire'),
+  )
+
 // ================================================================ Planning Sale: preparazione, stato e check
 // La lista operativa segue il giorno di PREPARAZIONE; il calendario segue le date dell'EVENTO.
 export const prepDay = (b) => b.prep_date || b.date_from

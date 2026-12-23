@@ -103,6 +103,14 @@ export async function setWorkDayStatus(dayId, status) {
   return data
 }
 
+// Applica lo stesso stato (Da finire / Fatto) ai giorni successivi ancora aperti
+// dello stesso lavoro: dal server (0061). Restituisce quanti giorni ha aggiornato.
+export async function setWorkDayStatusFollowing(dayId, status) {
+  const { data, error } = await supabase.rpc('planning_work_day_set_following', { p_day: dayId, p_status: status })
+  if (error) throw new Error('Impossibile applicare lo stato ai giorni successivi')
+  return data
+}
+
 // Scrive (o svuota) la nota di UN giorno: dal server (0060). Lo stato non si tocca.
 export async function setWorkDayNote(dayId, note) {
   const { data, error } = await supabase.rpc('planning_work_day_note', { p_day: dayId, p_note: note })
