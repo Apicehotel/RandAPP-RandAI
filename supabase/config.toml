@@ -20,6 +20,15 @@ verify_jwt = false
 [functions.ewelink-sync]
 verify_jwt = false
 
+# Callback OAuth eWeLink: il redirect del browser dopo l'autorizzazione non ha
+# una sessione Supabase; la protezione è il `code` monouso di eWeLink.
+[functions.ewelink-oauth-callback]
+verify_jwt = false
+
+# URL di autorizzazione eWeLink: protetta nel codice da x-sync-secret.
+[functions.ewelink-oauth-login]
+verify_jwt = false
+
 [functions.notify-dispatch]
 verify_jwt = false
 
