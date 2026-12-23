@@ -29,6 +29,11 @@ verify_jwt = false
 [functions.ewelink-oauth-login]
 verify_jwt = false
 
+# Redirect monouso verso l'URL di autorizzazione: protetta nel codice dal
+# codice monouso a scadenza (hash SHA-256 in edge_function_secrets).
+[functions.ewelink-oauth-go]
+verify_jwt = false
+
 [functions.notify-dispatch]
 verify_jwt = false
 
