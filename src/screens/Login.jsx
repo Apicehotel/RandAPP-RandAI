@@ -241,13 +241,15 @@ export default function Login({ initialHotel, onLoggedIn }) {
                 </div>
               : <button type="button" className="login-back" data-testid="forgot-pin" onClick={openRecovery}>PIN dimenticato?</button>)}
 
-          <div className="login-tools">
-            <Button type="button" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Nascondi errori' : 'Registro errori'}</Button>
-            <Button type="button" onClick={async () => { setProbe({ text: 'Provo…' }); setProbe(await testConnection()) }}>Prova collegamento</Button>
-          </div>
-          {showLog && <LocalErrors />}
-          {probe && <p className={probe.ok ? 'muted' : 'error'} role="status">{probe.text}</p>}
         </form>
+
+        <div className="login-foot">
+          <button type="button" className="login-foot-btn" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Nascondi errori' : 'Registro errori'}</button>
+          <span className="login-foot-sep" aria-hidden="true">·</span>
+          <button type="button" className="login-foot-btn" onClick={async () => { setProbe({ text: 'Provo…' }); setProbe(await testConnection()) }}>Prova collegamento</button>
+        </div>
+        {showLog && <div className="card"><LocalErrors /></div>}
+        {probe && <p className={probe.ok ? 'muted' : 'error'} role="status">{probe.text}</p>}
       </div>
     </div>
   )
