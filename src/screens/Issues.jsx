@@ -9,6 +9,7 @@ import { useAsync, go, usePending } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import { listTechnicians } from '../data/technicians.js'
 import { revokeTechnicianLinks, createTechnicianLink, technicianLinkUrl, listTechnicianEvents } from '../data/technician-links.js'
+import { callTechnicianWhatsApp } from '../data/technician-whatsapp.js'
 import { technicianWaLink } from '../lib/technician-wa.js'
 import { issueTimeline, formatArrival } from '../lib/issue-timeline.js'
 import { STATUSES, CATEGORIES, URGENCIES, filterByStatus, searchIssues, sortByDateDesc } from '../lib/queue.js'
@@ -215,7 +216,7 @@ function WorkCard({ issue, ctx, onSaved }) {
 }
 
 // «Assegna tecnico» dall'elenco Tecnici + messaggio WhatsApp con la nota (come HotelGio).
-function TechnicianCard({ issue, ctx, onSaved }) {
+function TechnicianCard({ issue, ctx, onSaved, onEvents }) {
   const { data: techs } = useAsync(() => listTechnicians(ctx.hotelId), [ctx.hotelId])
   const [choice, setChoice] = useState('')
   const [note, setNote] = useState('')
@@ -250,6 +251,18 @@ function TechnicianCard({ issue, ctx, onSaved }) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(portalUrl); setCopied(true) } catch { setError('Copia non riuscita: seleziona il link e copialo a mano') }
   }
+  const [waSent, setWaSent] = useState('')
+  const callWa = async () => {
+    if (!current) return
+    setBusy(true)
+    setError('')
+    setWaSent('')
+    try {
+      const r = await callTechnicianWhatsApp(ctx.hotelId, issue.id, current.id)
+      setWaSent(r.template === 'foto' ? 'Chiamata WhatsApp con foto inviata: in attesa di risposta.' : 'Chiamata WhatsApp inviata: in attesa di risposta.')
+      if (onEvents) await onEvents()
+    } catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
   const link = current ? technicianWaLink(issue, current, note, portalUrl) : null
   return (
     <div className="card stack">
@@ -270,6 +283,8 @@ function TechnicianCard({ issue, ctx, onSaved }) {
             </div>
           )}
           {link && <a className="btn primary" href={link} target="_blank" rel="noopener noreferrer">Apri WhatsApp{portalUrl ? ' con il link' : ''}</a>}
+          <Button disabled={busy} onClick={callWa}>{busy ? 'Invio…' : 'Invia chiamata WhatsApp'}</Button>
+          {waSent && <div className="muted" role="status">{waSent}</div>}
         </>
       )}
       <label className="stack"><span className="muted">{current ? 'Cambia tecnico' : 'Quale tecnico esterno?'}</span>
@@ -416,7 +431,7 @@ export function IssueDetail({ ctx, id }) {
 
       {issue.status !== 'completata' && <SimilarCases ctx={ctx} query={queryFrom(issue)} exclude={issue.id} />}
 
-      {canUpdate && can(ctx.permissions, PERM.TECHNICIANS_VIEW) && issue.status !== 'completata' && <TechnicianCard key={`t${issue.id}${issue.technician_id}`} issue={issue} ctx={ctx} onSaved={reload} />}
+      {canUpdate && can(ctx.permissions, PERM.TECHNICIANS_VIEW) && issue.status !== 'completata' && <TechnicianCard key={`t${issue.id}${issue.technician_id}`} issue={issue} ctx={ctx} onSaved={reload} onEvents={reloadEvents} />}
 
       {canUpdate && <PartCard key={`p${issue.id}${issue.status}`} issue={issue} ctx={ctx} onSaved={reload} />}
 
