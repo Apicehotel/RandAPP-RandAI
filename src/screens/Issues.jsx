@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { listIssues, getIssue, updateIssueStatus, listIssuePhotos, addIssuePhoto, saveIssueWork, assignTechnician, requestPart, partArrived, updateIssueDetails } from '../data/issues.js'
+import { listIssues, getIssue, updateIssueStatus, listIssuePhotos, addIssuePhoto, saveIssueWork, assignTechnician, requestPart, partArrived, updateIssueDetails, deleteIssue } from '../data/issues.js'
 import { listInterventionsForIssue } from '../data/interventions.js'
 import IssueThumb from '../ui/IssueThumb.jsx'
 import SimilarCases from '../ui/SimilarCases.jsx'
@@ -374,6 +374,37 @@ function Timeline({ issue, techEvents }) {
   )
 }
 
+// «Sposta nel cestino»: eliminazione con conferma (migration 0056). La segnalazione
+// resta ripristinabile per 7 giorni da Impostazioni → Cestino (solo admin).
+function DeleteCard({ issue, ctx }) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await deleteIssue(ctx.hotelId, issue.id)
+      go('/issues')
+    } catch (e) { setError(e.message); setBusy(false) }
+  }
+  return (
+    <div className="card stack">
+      <h2>Cestino</h2>
+      <div className="muted">Sposta la segnalazione nel cestino: per 7 giorni un amministratore può ripristinarla da Impostazioni → Cestino, poi si elimina per sempre. La cronologia del tecnico (eventi e link) si perde.</div>
+      {!confirm ? (
+        <Button disabled={busy} onClick={() => setConfirm(true)}>Sposta nel cestino</Button>
+      ) : (
+        <div className="row">
+          <Button disabled={busy} onClick={() => setConfirm(false)}>Annulla</Button>
+          <Button variant="primary" disabled={busy} onClick={run}>{busy ? 'Sposto…' : 'Conferma: sposta nel cestino'}</Button>
+        </div>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </div>
+  )
+}
+
 export function IssueDetail({ ctx, id }) {
   const { data: issue, error, loading, reload } = useAsync(() => getIssue(ctx.hotelId, id), [ctx.hotelId, id])
   const [busy, setBusy] = useState(false)
@@ -492,6 +523,8 @@ export function IssueDetail({ ctx, id }) {
           <ErrorText>{actionError}</ErrorText>
         </div>
       )}
+
+      {canUpdate && <DeleteCard issue={issue} ctx={ctx} />}
     </div>
   )
 }

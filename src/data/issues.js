@@ -161,6 +161,15 @@ export async function updateIssueDetails(hotelId, id, { room, title, urgency, ca
   return data
 }
 
+// Sposta la segnalazione nel cestino (migration 0056): la riga si cancella e il trigger
+// del cestino la conserva 7 giorni; da Impostazioni → Cestino un admin può ripristinarla.
+export async function deleteIssue(hotelId, id) {
+  const { data, error } = await supabase.rpc('issue_delete', { p_hotel: hotelId, p_issue: id })
+  if (error) throw new Error('Impossibile spostare nel cestino')
+  if (!data) throw new Error('Segnalazione non trovata')
+  return true
+}
+
 // Assegna un tecnico dell'elenco: la segnalazione passa a «Tecnico» (il database controlla che sia della stessa struttura).
 export async function assignTechnician(hotelId, id, technician) {
   const { data, error } = await supabase.from('issues')
