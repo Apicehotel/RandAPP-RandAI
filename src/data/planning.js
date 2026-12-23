@@ -44,7 +44,7 @@ export async function createWork(hotelId, userId, input) {
 
 // Giorni dei lavori (uno stato per giorno), con descrizione/categoria/assegnatari del lavoro.
 const DAY_COLUMNS =
-  'id,hotel_id,work_id,day,status,status_by_name,status_at,planning_works(description,category,assignee_ids)'
+  'id,hotel_id,work_id,day,status,status_by_name,status_at,note,planning_works(description,category,assignee_ids)'
 
 export async function listWorkDays(hotelId, { from, to, limit = 500 } = {}) {
   let q = supabase.from('planning_work_days').select(DAY_COLUMNS).eq('hotel_id', hotelId)
@@ -69,7 +69,7 @@ export async function listWorkDaysOf(hotelId, workId) {
 
 const flatDay = (r) => ({
   id: r.id, hotel_id: r.hotel_id, work_id: r.work_id, day: r.day, status: r.status,
-  status_by_name: r.status_by_name, status_at: r.status_at,
+  status_by_name: r.status_by_name, status_at: r.status_at, note: r.note || null,
   description: r.planning_works?.description || '', category: r.planning_works?.category || null,
   assignee_ids: r.planning_works?.assignee_ids || [],
 })
@@ -78,6 +78,13 @@ const flatDay = (r) => ({
 export async function setWorkDayStatus(dayId, status) {
   const { data, error } = await supabase.rpc('planning_work_day_set', { p_day: dayId, p_status: status })
   if (error) throw new Error('Impossibile aggiornare il giorno')
+  return data
+}
+
+// Scrive (o svuota) la nota di UN giorno: dal server (0060). Lo stato non si tocca.
+export async function setWorkDayNote(dayId, note) {
+  const { data, error } = await supabase.rpc('planning_work_day_note', { p_day: dayId, p_note: note })
+  if (error) throw new Error('Impossibile salvare la nota')
   return data
 }
 

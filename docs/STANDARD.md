@@ -64,6 +64,7 @@ Aggiornare sempre questa tabella e la sezione equivalente del README dopo un dep
 | `0043` link tecnico | **Applicata** su Apice MultiHotel (2026-11-20): `technician_links` (solo impronta SHA-256 del codice, scadenza 72 h, revocabile) e `technician_events`, RLS senza accesso diretto; lettura eventi con `issues.view`; `create_technician_link` (`issues.update` + `technicians.view`); `portal_get`/`portal_event` revocate a tutti, usate solo da `randapp-technician-portal`. |
 | `0044` appuntamento tecnico | **Applicata** (2026-11-20): `issues.appointment_at` (nessun grant al browser, scritta solo da `portal_event`), `technician_events.arrival_at`, tipo evento `arrival_set`; `portal_event` con data, link esteso a appuntamento + 12 h; funzioni portale sempre revocate a tutti. |
 | `0045` durata link tecnico | **Applicata** (2026-11-20): scadenza = appuntamento + 15 gg e inizio intervento + 15 gg; `revoke_technician_links` (`issues.update`). |
+| `0060` nota giorno planning | **Applicata sul progetto nuovo RandApp** (`cjnguggeuodxqlqeqczm`, 2026-12-23): colonna `planning_work_days.note` (max 500) e funzione `planning_work_day_note` (`planning_work.update`). |
 
 **Regola:** se il codice assume una migrazione non ancora applicata, **non redeployare** la funzione edge / non far entrare utenti sui nuovi ruoli finché la migrazione non è sul DB — oppure documenta lo scarto in STATO e lascia un fallback.
 
