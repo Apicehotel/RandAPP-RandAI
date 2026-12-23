@@ -407,8 +407,14 @@ a.btn, .hub-link, .card.issue, a.card, .drawer a, nav a { color: inherit; }
 
 /* Hub Task: etichette dei contatori mai spezzate a metà parola (a capo solo tra parole),
    stessa altezza su due righe così numeri e tasti restano allineati tra le due schede;
-   schede più compatte e stati vuoti ridotti a una riga sobria. */
-.task-hub .stats3.mini small { overflow-wrap: normal; hyphens: none; line-height: 1.25; min-height: 2.5em; }
+   schede più compatte e stati vuoti ridotti a una riga sobria.
+   Rifinitura: l'etichetta è centrata anche in verticale nella sua sede da due righe
+   (che occupi una riga o due, la sede e i numeri sono identici in tutte e sei le voci)
+   e i tasti «+ Nuovo …» stanno su una riga sola, stessa altezza: carattere ridotto
+   quanto basta per la scheda più stretta (due colonne tra 381 e 430 px) e imbottitura
+   laterale sobria; sotto i 380 px le schede si impilano e lo spazio non manca. */
+.task-hub .stats3.mini small { overflow-wrap: normal; hyphens: none; line-height: 1.25; min-height: 2.5em; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.task-hub .hub-choice .btn { white-space: nowrap; font-size: var(--fs-xs); padding-inline: var(--gap-tight); }
 .task-hub .hub-choice { gap: var(--gap-tight); }
 .task-hub .hub-choice .icon { width: calc(var(--hub-icon) * 0.85); height: calc(var(--hub-icon) * 0.85); }
 .task-empty { padding: var(--gap-tight) var(--gap); border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
