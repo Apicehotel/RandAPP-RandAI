@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { listBookings, getBooking, setBookingCheck, setBookingOp, updateBookingStatus } from '../data/planning.js'
+import { deleteBooking, listBookings, getBooking, setBookingCheck, setBookingOp, updateBookingStatus } from '../data/planning.js'
 import { getSaleConfig } from '../data/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
@@ -8,7 +8,7 @@ import {
   shiftLabel, shortDate, todayIso, weekDaysIso, weekStartIso, eventOnDay, monthGrid, monthLabel, monthStartIso, addMonthsIso,
 } from '../lib/planning.js'
 import { Badge, Button, ErrorText, Spinner } from '../ui/kit.jsx'
-import { Stats } from './PlanningWork.jsx'
+import { Stats, TrashCard } from './PlanningWork.jsx'
 
 const time = (iso) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 const range = (b) => (b.date_from === b.date_to ? shortDate(b.date_from) : `${shortDate(b.date_from)} – ${shortDate(b.date_to)}`)
@@ -257,6 +257,13 @@ export function SaleDetail({ ctx, id }) {
           </div>
           <ErrorText>{actionError}</ErrorText>
         </div>
+      )}
+      {canUpdate && (
+        <TrashCard
+          text="Sposta la prenotazione nel cestino: per 7 giorni un amministratore può ripristinarla da Impostazioni → Cestino, poi si elimina per sempre."
+          onDelete={() => deleteBooking(ctx.hotelId, item.id)}
+          backHref="/planning/sale"
+        />
       )}
     </div>
   )
