@@ -16,6 +16,7 @@ const TABS = [
   { id: 'users', label: 'Utenti' },
   { id: 'roles', label: 'Ruoli' },
   { id: 'notify', label: 'Notifiche' },
+  { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'ai', label: 'IA' },
   { id: 'usage', label: 'Consumi' },
   { id: 'trash', label: 'Cestino' },
@@ -216,6 +217,60 @@ function NotifyTab({ ctx }) {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ WhatsApp (canale in entrata, per struttura)
+// Interruttore del canale WhatsApp di OGNI struttura: accenderlo attiva l'ingresso
+// dei messaggi sul numero di quella struttura (creano segnalazioni nella nuova app).
+// Lo stato arriva dal server (RPC admin_whatsapp_channels, migrazione 0057) e il cambio
+// chiede conferma; chi non è admin di una struttura la vede in sola lettura (can_manage).
+function WhatsAppTab({ ctx }) {
+  const { data, error, loading, reload } = useAsync(() => api.whatsappChannels(ctx.hotelId), [ctx.hotelId])
+  const [ask, setAsk] = useState(null) // { hotelId, enabled } in attesa di conferma
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const byId = useMemo(() => Object.fromEntries((data || []).map((c) => [c.hotel_id, c])), [data])
+  const apply = async () => {
+    if (!ask) return
+    setBusy(true); setErr(''); setMsg('')
+    try {
+      await api.setWhatsappChannelEnabled(ctx.hotelId, ask.hotelId, ask.enabled)
+      setMsg(ask.enabled ? 'Canale acceso' : 'Canale spento')
+      await reload()
+    } catch (e) { setErr(e.message) } finally { setBusy(false); setAsk(null) }
+  }
+  return (
+    <div className="stack">
+      <p className="muted">Il canale WhatsApp è l'ingresso dei messaggi sul numero della struttura: se è acceso, i messaggi in arrivo creano segnalazioni nella nuova app. Spegnilo per fermare quell'ingresso senza toccare altro.</p>
+      {loading && !data && <Spinner />}
+      <ErrorText>{error || err}</ErrorText>
+      {msg && <p role="status">{msg}</p>}
+      {HOTELS.map((h) => {
+        const c = byId[h.id]
+        const pending = ask?.hotelId === h.id
+        return (
+          <div key={h.id} className="card stack">
+            <label className="row">
+              <span><strong>{h.name}</strong> · Canale WhatsApp</span>
+              <input type="checkbox" checked={!!c?.enabled} disabled={!c || !c.can_manage || busy || pending}
+                onChange={(e) => setAsk({ hotelId: h.id, enabled: e.target.checked })} aria-label={`Canale WhatsApp ${h.name}`} />
+            </label>
+            <span className="muted">
+              {!c ? 'Stato non disponibile' : c.enabled ? 'Acceso: i messaggi WhatsApp creano segnalazioni' : 'Spento: nessun messaggio in entrata da WhatsApp'}
+              {c && !c.can_manage ? ' · sola lettura: non amministri questa struttura' : ''}
+            </span>
+            {pending && (
+              <div className="row">
+                <Button variant="primary" disabled={busy} onClick={apply}>{busy ? 'Applico…' : ask.enabled ? `Conferma: accendi il canale di ${h.name}` : `Conferma: spegni il canale di ${h.name}`}</Button>
+                <Button disabled={busy} onClick={() => setAsk(null)}>Annulla</Button>
+              </div>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -454,7 +509,7 @@ function DiagTab({ ctx }) {
 export default function Settings({ ctx }) {
   const [tab, setTab] = useState('users')
   const hotel = HOTELS.find((h) => h.id === ctx.hotelId)
-  const Tab = { users: UsersTab, roles: RolesTab, notify: NotifyTab, ai: AiTab, usage: UsageTab, trash: TrashTab, zones: ZonesTab, diag: DiagTab }[tab]
+  const Tab = { users: UsersTab, roles: RolesTab, notify: NotifyTab, whatsapp: WhatsAppTab, ai: AiTab, usage: UsageTab, trash: TrashTab, zones: ZonesTab, diag: DiagTab }[tab]
   return (
     <div className="page">
       <a href="#/profile">← Profilo</a>
