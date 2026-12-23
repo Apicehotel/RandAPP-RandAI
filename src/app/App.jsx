@@ -102,6 +102,9 @@ function PlanningScreen({ route, ctx }) {
     if (third === 'new') {
       return has(PERM.PLANNING_WORK_CREATE) ? <WorkNew ctx={ctx} /> : <NoAccess text="Non puoi aggiungere lavori." />
     }
+    if (third === 'edit') {
+      return has(PERM.PLANNING_WORK_UPDATE) ? <WorkNew ctx={ctx} editId={parts[3]} /> : <NoAccess text="Non puoi modificare i lavori." />
+    }
     return third ? <WorkDetail ctx={ctx} id={third} /> : <WorkList ctx={ctx} />
   }
   if (section === 'sale') {
