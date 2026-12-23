@@ -34,6 +34,12 @@ verify_jwt = false
 [functions.ewelink-oauth-go]
 verify_jwt = false
 
+# Lancio manuale della sync eWeLink dalla scheda Sensori: JWT utente
+# obbligatorio; il ruolo admin/direzione è controllato nel codice e il
+# segreto di sync resta lato server (mai al browser).
+[functions.ewelink-sync-manual]
+verify_jwt = true
+
 [functions.notify-dispatch]
 verify_jwt = false
 

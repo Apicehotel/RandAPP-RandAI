@@ -73,3 +73,29 @@ export async function refreshFromDevices(hotelId) {
   if (!res.ok || !out.ok) throw new Error('Lettura dai dispositivi non riuscita: riprova tra un minuto')
   return out
 }
+
+// Lancio manuale della sincronizzazione completa (tasto «Sincronizza ora»,
+// visibile solo ad admin e direzione): la funzione wrapper verifica il ruolo
+// lato server e chiama ewelink-sync col segreto di sincronizzazione, che non
+// arriva mai al browser. Restituisce l'esito dichiarato della sync.
+export async function syncNowManual(hotelId) {
+  const { data } = await supabase.auth.getSession()
+  const token = data?.session?.access_token
+  if (!token) throw new Error('Sessione scaduta: rientra con il PIN')
+  if (!functionsUrl) throw new Error('App non configurata: manca l\'indirizzo del server')
+  let res
+  try {
+    res = await fetch(`${functionsUrl}/ewelink-sync-manual`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: publicKey },
+      body: JSON.stringify({ hotel_id: hotelId }),
+    })
+  } catch {
+    throw new Error('Nessuna connessione al server sensori: controlla Wi‑Fi/dati e riprova')
+  }
+  const out = await res.json().catch(() => ({}))
+  if (res.status === 401) throw new Error('Sessione scaduta: rientra con il PIN')
+  if (res.status === 403) throw new Error('Solo admin o direzione possono lanciare la sincronizzazione')
+  if (!res.ok || !out.ok) throw new Error('Sincronizzazione non riuscita: riprova tra un minuto')
+  return out
+}

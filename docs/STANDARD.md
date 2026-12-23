@@ -170,6 +170,7 @@ Filtri, Idromassaggio, Extrapiani, Altro
 | `randapp-admin` | Crea utente / reset PIN (admin) |
 | `randapp-pin-recovery` | Recupero PIN email (`APP_URL` = URL app reale) |
 | `ewelink-sync` | Sensori (sola lettura) |
+| `ewelink-sync-manual` | Lancio manuale sync sensori (solo admin/direzione, JWT) |
 | `notify-dispatch` | Invio notifiche |
 | `legacy-sync` | Copia notturna dalla vecchia app |
 

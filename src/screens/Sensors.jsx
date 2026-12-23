@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getSettings, listSensors, refreshFromDevices, setSeason, updateSensor } from '../data/sensors.js'
+import { getSettings, listSensors, refreshFromDevices, setSeason, syncNowManual, updateSensor } from '../data/sensors.js'
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
@@ -33,10 +33,14 @@ export default function Sensors({ ctx }) {
   const [showMissing, setShowMissing] = useState(false)
   const [showOutdated, setShowOutdated] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [manualSyncing, setManualSyncing] = useState(false)
   const [refreshNote, setRefreshNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const canManage = can(ctx.permissions, PERM.SENSORS_MANAGE)
+  // Lancio manuale della sync completa: solo admin/direzione (la wrapper
+  // server ricontrolla il ruolo; qui si decide solo se mostrare il tasto).
+  const canSyncManual = ctx.role === 'admin' || ctx.role === 'direzione'
   const settings = { ...DEFAULT_SETTINGS, ...(settingsState.data || {}) }
   const all = data || []
   const now = Date.now()
@@ -88,6 +92,19 @@ export default function Sensors({ ctx }) {
     const id = setInterval(tick, HOUR_MS)
     return () => { cancelled = true; clearInterval(id) }
   }, [ctx.hotelId]) // eslint-disable-line react-hooks/exhaustive-deps -- solo cambio struttura
+  // Lancio manuale (admin/direzione): sync completa via wrapper server, senza
+  // il freno dei 60 secondi del tasto Aggiorna; l'esito va nella stessa riga.
+  const manualSync = async () => {
+    setManualSyncing(true); setRefreshNote(''); setActionError('')
+    try {
+      const out = await syncNowManual(ctx.hotelId)
+      await reload()
+      setRefreshNote(refreshNoteFrom(out))
+    } catch (e) {
+      await reload().catch(() => {})
+      setActionError(e.message)
+    } finally { setManualSyncing(false) }
+  }
   const setActive = (id, active) => run(async () => { await updateSensor(ctx.hotelId, id, { active }); await reload() })
   const changeSeason = (season) => run(async () => { await setSeason(ctx.hotelId, ctx.userId, season); await settingsState.reload() })
 
@@ -115,6 +132,11 @@ export default function Sensors({ ctx }) {
     <div className="page">
       <div className="row">
         <h1>Sensori e impianti</h1>
+        {canSyncManual && (
+          <Button variant="primary" onClick={manualSync} disabled={manualSyncing || refreshing || loading}>
+            {manualSyncing ? 'Sincronizzo…' : 'Sincronizza ora'}
+          </Button>
+        )}
         {canManage && <Button variant="primary" onClick={() => go('/sensors/new')}>+ Nuovo</Button>}
       </div>
 
