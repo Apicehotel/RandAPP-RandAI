@@ -14,7 +14,7 @@ import {
   validateIssueTransition,
   verifyAppliedIssueAction,
 } from '../supabase/functions/_shared/randai-action-policy.js'
-import { detectRandAIIntent, detectRandAISection, isRandAIActionRequest, isRandAIClimateQuery, scopeGuidanceForQuery } from '../supabase/functions/_shared/randai-query-scope.js'
+import { detectRandAIIntent, detectRandAISection, isRandAIActionRequest, isRandAIClimateQuery, isRandAISensorContextQuery, scopeGuidanceForQuery, scoreRandAIProcedure } from '../supabase/functions/_shared/randai-query-scope.js'
 import { buildHvacDiagnostic, selectHvacZone } from '../supabase/functions/_shared/hvac-routing.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -270,4 +270,67 @@ test('assistant: gate clima sulla diagnostica e rifiuto pulito per le richieste 
   assert.match(src, /isRandAIClimateQuery\(effectiveQuery\)/)
   assert.match(src, /isRandAIActionRequest\(effectiveQuery\)/)
   assert.match(src, /reason: "actions_not_enabled"/)
+})
+
+// ---------------------------------------------------------------- eval 6.4: pertinenza tematica procedure (Q6, secondo aggancio)
+
+// Fixture con la forma delle 3 procedure approvate Hotel Giò dell'eval 6.4, incluse
+// le keyword deboli (camera/numero/sezione) che agganciavano «acqua calda 212».
+const EVAL_PROCEDURES = [
+  { title: 'Jazz - aria condizionata non raffredda', category: 'Climatizzazione', area: 'Jazz', symptom: 'non raffredda', keywords: ['jazz', 'aria condizionata', 'non raffredda', 'camera'] },
+  { title: 'riconoscimento camere Jazz e Wine', category: 'Camere', area: 'Jazz e Wine', symptom: null, keywords: ['jazz', 'wine', 'camera', 'camere', '212', '1101'] },
+  { title: 'Wine - controllo display e accesso al motore climatizzazione', category: 'Climatizzazione', area: 'Wine', symptom: null, keywords: ['wine', 'display', 'motore', 'climatizzazione', 'temperature'] },
+]
+const bestProcedure = (query) => EVAL_PROCEDURES
+  .map((procedure) => ({ procedure, score: scoreRandAIProcedure(procedure, query) }))
+  .filter((entry) => entry.score > 0)
+  .sort((a, b) => b.score - a.score)[0]?.procedure ?? null
+
+test('eval Q6 (procedure): «acqua calda 212» non aggancia la procedura di numerazione', () => {
+  const query = 'Camera 212 senza acqua calda, cosa controllo?'
+  for (const procedure of EVAL_PROCEDURES) assert.equal(scoreRandAIProcedure(procedure, query), 0, procedure.title)
+  assert.equal(bestProcedure(query), null)
+  // e il routing non la presenta: senza altra conoscenza resta no_approved_knowledge
+  const scoped = scopeGuidanceForQuery({ query, procedure: EVAL_PROCEDURES[1] })
+  assert.equal(scoped.procedure, null)
+})
+
+test('eval Q2 (procedure): il riconoscimento camere resta per le domande di numerazione', () => {
+  assert.equal(bestProcedure('Camera 212 è Jazz o Wine? E la 1101?')?.title, 'riconoscimento camere Jazz e Wine')
+  assert.equal(bestProcedure('La 212 è Wine?')?.title, 'riconoscimento camere Jazz e Wine')
+  assert.equal(bestProcedure('Numerazione camere Jazz e Wine: come le riconosco?')?.title, 'riconoscimento camere Jazz e Wine')
+  const scoped = scopeGuidanceForQuery({ query: 'Camera 212 è Jazz o Wine? E la 1101?', procedure: EVAL_PROCEDURES[1] })
+  assert.equal(scoped.procedure?.title, 'riconoscimento camere Jazz e Wine')
+})
+
+test('eval Q1/Q3 (procedure): le procedure clima restano agganciate dal tema, non dalla camera', () => {
+  assert.equal(bestProcedure('Aria condizionata in camera Jazz non raffredda, cosa controllo?')?.title, 'Jazz - aria condizionata non raffredda')
+  assert.equal(bestProcedure('Climatizzazione Wine: dove guardo le temperature prima del tetto?')?.title, 'Wine - controllo display e accesso al motore climatizzazione')
+})
+
+test('procedure: altro tema con numero camera non aggancia nulla, tema pertinente sì', () => {
+  // vicino a Q6: idraulica/serratura con numero camera, nessuna conoscenza approvata
+  assert.equal(bestProcedure('Camera 305: la doccia perde e la serratura è bloccata, cosa controllo?'), null)
+  assert.equal(bestProcedure('Caldaia in blocco, errore E01: cosa faccio?'), null)
+  assert.equal(bestProcedure('Cosa significa «segnalazione in attesa ricambio»?'), null)
+  // pertinente: il tema display/motore aggancia la procedura Wine anche con camera
+  assert.equal(bestProcedure('Display Wine spento in camera 212, cosa controllo?')?.title, 'Wine - controllo display e accesso al motore climatizzazione')
+})
+
+test('eval Q6 (sensori): «acqua calda» non è contesto sensori, clima e sensori sì', () => {
+  assert.equal(isRandAISensorContextQuery('Camera 212 senza acqua calda, cosa controllo?'), false)
+  assert.equal(isRandAISensorContextQuery('Fan coil camera 305 non parte, cosa controllo?'), true)
+  assert.equal(isRandAISensorContextQuery('Che temperatura c’è in camera 305?'), true)
+  assert.equal(isRandAISensorContextQuery('I sensori Jazz sono online?'), true)
+  const sensors = [{ zone: 'Wine P2', semantic_label: 'Wine' }]
+  assert.deepEqual(scopeGuidanceForQuery({ query: 'Camera 212 senza acqua calda, cosa controllo?', sensors }).sensors, [])
+  assert.equal(scopeGuidanceForQuery({ query: 'Fan coil camera 305 non parte, cosa controllo?', sensors }).sensors.length, 1)
+})
+
+test('assistant: pertinenza tematica procedure e gate sensori nel routing', () => {
+  const src = fn('randai-assistant')
+  assert.match(src, /scoreRandAIProcedure\(procedure, effectiveQuery\)/)
+  assert.match(src, /isRandAISensorContextQuery\(effectiveQuery\)/)
+  assert.match(src, /randAIQueryTopicWords\(effectiveQuery\)/)
+  assert.doesNotMatch(src, /function scoreProcedure/)
 })
