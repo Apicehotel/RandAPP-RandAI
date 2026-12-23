@@ -29,6 +29,11 @@ verify_jwt = false
 [functions.randapp-technician-portal]
 verify_jwt = false
 
+# Chiamata tecnico su WhatsApp (Fase 4-bis, F1): sessione utente verificata dalla
+# piattaforma; i permessi (issues.update + technicians.view) li controlla il codice.
+[functions.randapp-technician-whatsapp]
+verify_jwt = true
+
 # Worker urgenze WhatsApp: chiamato da DB/pg_cron (solleciti) con x-sync-secret, mai dal browser.
 # Verifica il segreto nel codice, come notify-dispatch.
 [functions.send-urgenza-whatsapp]
