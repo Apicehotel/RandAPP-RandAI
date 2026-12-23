@@ -170,7 +170,11 @@ test('OAuth: scambio code firmato, token dalla risposta, nessun segreto negli er
   const calls = []
   const fetchImpl = async (url, opts) => {
     calls.push({ url, opts })
-    return reply({ error: 0, data: { at: 'AT', rt: 'RT', region: 'eu' } })
+    // Forma documentata dell'interfaccia oauth/token (doc. ufficiale OAuth2.0 e libreria
+    // ufficiale): data.accessToken / data.refreshToken — NON at/rt come login e rinnovo.
+    // Col mock at/rt il test vecchio passava mentre dal vivo lo scambio riuscito (error 0)
+    // veniva scartato: è il difetto corretto il 2026-12-23.
+    return reply({ error: 0, data: { accessToken: 'AT', refreshToken: 'RT', region: 'eu', user: { apikey: 'U1' } } })
   }
   const t = await exchangeCode({ appId: 'APP', appSecret: 'SEC' }, { code: 'CODE', redirectUrl: 'https://x.example/cb', region: 'eu' }, fetchImpl)
   assert.deepEqual(t, { accessToken: 'AT', refreshToken: 'RT', region: 'eu' })
@@ -184,10 +188,25 @@ test('OAuth: scambio code firmato, token dalla risposta, nessun segreto negli er
   )
 })
 
+test('OAuth: scambio code con error 0 ma nessun campo token -> errore dichiarato (regressione dal vivo 2026-12-23)', async () => {
+  // Dal vivo la callback ha ricevuto error 0 senza data.at e ha scartato i token veri
+  // (accessToken/refreshToken). Se un domani la risposta non portasse NESSUNA delle due
+  // forme, l'errore deve restare esplicito e includere il msg dell'interfaccia.
+  await assert.rejects(
+    () => exchangeCode({ appId: 'A', appSecret: 'S' }, { code: 'C', redirectUrl: 'r', region: 'eu' }, async () => reply({ error: 0, msg: 'ok', data: {} })),
+    (e) => /codice 0/.test(e.message),
+  )
+  await assert.rejects(
+    () => exchangeCode({ appId: 'A', appSecret: 'S' }, { code: 'C', redirectUrl: 'r', region: 'eu' }, async () => reply({ error: 405, msg: 'code expired' })),
+    (e) => /codice 405/.test(e.message) && /code expired/.test(e.message),
+  )
+})
+
 test('OAuth: rinnovo col refresh token su /v2/user/refresh', async () => {
   const calls = []
   const t = await refreshAccessToken({ appId: 'APP', appSecret: 'SEC' }, { refreshToken: 'RT0', region: 'us' }, async (url, opts) => {
     calls.push({ url, opts })
+    // Forma documentata del rinnovo (doc. User Management): data.at / data.rt.
     return reply({ error: 0, data: { at: 'AT1', rt: 'RT1' } })
   })
   assert.equal(calls[0].url, 'https://us-apia.coolkit.cc/v2/user/refresh')
