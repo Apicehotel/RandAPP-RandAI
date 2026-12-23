@@ -15,6 +15,8 @@ export const addDaysIso = (iso, n) => {
 // Lunedì della settimana che contiene la data.
 export const weekStartIso = (iso) => addDaysIso(iso, -((parseIso(iso).getDay() + 6) % 7))
 export const weekDaysIso = (startIso) => Array.from({ length: 7 }, (_, i) => addDaysIso(startIso, i))
+// N giorni consecutivi da una data (vista lavori a 1 o 2 settimane).
+export const rangeDaysIso = (startIso, n) => Array.from({ length: n }, (_, i) => addDaysIso(startIso, i))
 
 const WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab']
 export const dayLabel = (iso) => {

@@ -5,20 +5,20 @@ import { staffNames } from '../lib/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
 import { can, PERM } from '../lib/permissions.js'
 import {
-  addDaysIso, dayLabel, dayStats, followingOpenDays, liveDays, shortDate, todayIso, weekDaysIso, weekStartIso, workDayLabel, workDaysOn,
+  addDaysIso, dayLabel, dayStats, followingOpenDays, liveDays, rangeDaysIso, shortDate, todayIso, weekStartIso, workDayLabel, workDaysOn,
 } from '../lib/planning.js'
 import { Badge, Button, ErrorText, Spinner } from '../ui/kit.jsx'
 import { PrepList } from './PlanningSale.jsx'
 
-export function WeekNav({ start, onChange }) {
-  const end = addDaysIso(start, 6)
+export function WeekNav({ start, onChange, step = 7 }) {
+  const end = addDaysIso(start, step - 1)
   return (
     <div className="row weeknav">
-      <button type="button" className="chip" onClick={() => onChange(addDaysIso(start, -7))} aria-label="Settimana precedente">←</button>
+      <button type="button" className="chip" onClick={() => onChange(addDaysIso(start, -step))} aria-label="Settimana precedente">←</button>
       <button type="button" className="chip" onClick={() => onChange(weekStartIso(todayIso()))}>
         {shortDate(start)} – {shortDate(end)}
       </button>
-      <button type="button" className="chip" onClick={() => onChange(addDaysIso(start, 7))} aria-label="Settimana successiva">→</button>
+      <button type="button" className="chip" onClick={() => onChange(addDaysIso(start, step))} aria-label="Settimana successiva">→</button>
     </div>
   )
 }
@@ -177,19 +177,24 @@ export function WorkDayRow({ row, canUpdate, onChanged, showDay = false, followi
 
 function WorkWeek({ ctx }) {
   const [start, setStart] = useState(() => weekStartIso(todayIso()))
-  const days = weekDaysIso(start)
+  const [weeks, setWeeks] = useState(1)
+  const days = rangeDaysIso(start, weeks * 7)
   const today = todayIso()
   const canUpdate = can(ctx.permissions, PERM.PLANNING_WORK_UPDATE)
   const { data, error, loading, reload } = useAsync(
-    () => listWorkDays(ctx.hotelId, { from: start, to: days[6] }),
-    [ctx.hotelId, start],
+    () => listWorkDays(ctx.hotelId, { from: start, to: days[days.length - 1] }),
+    [ctx.hotelId, start, weeks],
   )
   const rows = data || []
 
   return (
     <div className="stack">
       <Stats stats={dayStats(rows, today)} />
-      <WeekNav start={start} onChange={setStart} />
+      <div className="two" role="group" aria-label="Ampiezza della vista">
+        <button type="button" className="chip" aria-pressed={weeks === 1} onClick={() => setWeeks(1)}>1 settimana</button>
+        <button type="button" className="chip" aria-pressed={weeks === 2} onClick={() => setWeeks(2)}>2 settimane</button>
+      </div>
+      <WeekNav start={start} onChange={setStart} step={weeks * 7} />
 
       {loading && !data && <Spinner />}
       <ErrorText>{error}</ErrorText>
