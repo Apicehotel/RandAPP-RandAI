@@ -37,7 +37,7 @@ export default function Task({ ctx }) {
         <p className="muted">Avvisi urgenti e promemoria.</p>
       </div>
 
-      <div className="hub-grid">
+      <div className="hub-grid task-hub">
         {showUrgent && (
           <HubChoice href="#/task/urgent" icon="alert" title="Avvisi Urgenti"
             stats={[{ value: aStats.waiting, label: 'Da prendere', tone: 'warn' }, { value: aStats.taken, label: 'In carico' }, { value: aStats.done, label: 'Risolti oggi', tone: 'ok' }]}
@@ -54,7 +54,7 @@ export default function Task({ ctx }) {
         <>
           <h2>Avvisi aperti</h2>
           {openAlerts.length === 0 ? (
-            <div className="card muted">Nessun avviso aperto.</div>
+            <p className="task-empty muted">Nessun avviso aperto.</p>
           ) : (
             <div className="list">{openAlerts.slice(0, 3).map((a) => <AlertCard key={a.id} item={a} />)}</div>
           )}
@@ -65,7 +65,7 @@ export default function Task({ ctx }) {
         <>
           <h2>Promemoria per me</h2>
           {mine.length === 0 ? (
-            <div className="card muted">Nessun promemoria per il tuo ruolo.</div>
+            <p className="task-empty muted">Nessun promemoria per il tuo ruolo.</p>
           ) : (
             <div className="list">{mine.slice(0, 3).map((r) => <ReminderCard key={r.id} item={r} />)}</div>
           )}

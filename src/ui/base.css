@@ -404,6 +404,15 @@ a.btn, .hub-link, .card.issue, a.card, .drawer a, nav a { color: inherit; }
 .row > .btn, .row > button.btn { white-space: nowrap; flex-shrink: 0; }
 .hub-choice .btn, .hub-link + .btn { white-space: normal; }
 .stats3 .muted, .stats3.mini small { overflow-wrap: anywhere; hyphens: auto; }
+
+/* Hub Task: etichette dei contatori mai spezzate a metà parola (a capo solo tra parole),
+   stessa altezza su due righe così numeri e tasti restano allineati tra le due schede;
+   schede più compatte e stati vuoti ridotti a una riga sobria. */
+.task-hub .stats3.mini small { overflow-wrap: normal; hyphens: none; line-height: 1.25; min-height: 2.5em; }
+.task-hub .hub-choice { gap: var(--gap-tight); }
+.task-hub .hub-choice .icon { width: calc(var(--hub-icon) * 0.85); height: calc(var(--hub-icon) * 0.85); }
+.task-empty { padding: var(--gap-tight) var(--gap); border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+@media (max-width: 380px) { .task-hub { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { :root[data-size='large'] .stats3:not(.mini) { grid-template-columns: minmax(0, 1fr); } }
 :root[data-size='small'] .stile .badge { font-size: 10px; padding: 1px 6px; white-space: nowrap; }
 
