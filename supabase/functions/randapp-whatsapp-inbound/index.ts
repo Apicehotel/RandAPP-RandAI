@@ -6,10 +6,14 @@ import postgres from "npm:postgres@3.4.7";
 import {
   categoryFrom, findRoom, MAX_PHOTO_BYTES, normalizePhone, roomOnly, sniffImage, titleFrom, twilioSignedString, urgencyFrom, xmlEscape,
 } from "../_shared/whatsapp-parse.js";
+import { arrivalIsoFor, classifyTechnicianReply } from "../_shared/tecnico-reply.js";
+import { parsePhotoDataUrl, photoFileName } from "../_shared/tecnico-call.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, connect_timeout: 5, idle_timeout: 10 });
 const token = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID") || "";
+const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const publicUrl = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/randapp-whatsapp-inbound`;
 const LIMIT = 12; // messaggi per numero ogni 60 secondi
 
@@ -50,6 +54,110 @@ async function downloadPhoto(url: string | null, type: string | null) {
   }
 }
 
+// ---- Ramo tecnico (Fase 4-bis, 4b.3): le risposte dei tecnici alla chiamata WhatsApp.
+// Se chi scrive è un tecnico esterno della struttura con una chiamata «in attesa»
+// (evento 'called' senza risposte dopo, migration 0053), il messaggio NON crea una
+// segnalazione: è la risposta alla chiamata. Classificazione deterministica (decisione
+// D1, _shared/tecnico-reply.js); esito negli eventi del tecnico; il rifiuto avvisa il
+// personale. La foto della segnalazione parte verso il tecnico che risponde, se la
+// chiamata era senza foto (flusso F4). Tutto dormiente finché il canale è spento:
+// il controllo `enabled` sta prima, nel flusso principale.
+async function uploadTechnicianPhoto(hotel: string, issueId: string, dataUrl: string): Promise<string | null> {
+  const parsed = parsePhotoDataUrl(dataUrl);
+  const name = parsed ? photoFileName(parsed.mime, `${issueId}-${Date.now()}`) : null;
+  if (!parsed || !name) return null;
+  try {
+    const res = await fetch(`${supabaseUrl}/storage/v1/object/foto-tecnici/${hotel}/${name}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": parsed.mime, "x-upsert": "true" },
+      body: parsed.bytes,
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok ? `${supabaseUrl}/storage/v1/object/public/foto-tecnici/${hotel}/${name}` : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sendMediaToTechnician(toPhone: string, fromPhone: string, mediaUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: "Basic " + btoa(`${accountSid}:${token}`) },
+      body: new URLSearchParams({
+        From: `whatsapp:${fromPhone}`, To: `whatsapp:${toPhone}`,
+        Body: "Foto della segnalazione", MediaUrl: mediaUrl,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function technicianBranch(
+  hotel: string, from: string, ourNumber: string, body: string, numMedia: number, params: URLSearchParams,
+): Promise<{ reply: string; issueId: string } | null> {
+  const [tech] = await sql`select id, name from randapp.external_technicians where hotel_id = ${hotel} and phone = ${from} and active`;
+  if (!tech) return null;
+  const [call] = await sql`
+    select c.id, c.issue_id, c.media_url
+      from randapp.technician_events c
+     where c.hotel_id = ${hotel} and c.technician_id = ${tech.id} and c.kind = 'called'
+       and not exists (
+         select 1 from randapp.technician_events e
+          where e.issue_id = c.issue_id and e.created_at > c.created_at
+            and e.kind in ('confirmed','refused','reply','arrival_set','started','note','completion_requested','opened','photo_sent'))
+     order by c.created_at desc limit 1`;
+  if (!call) return null;
+  const [issue] = await sql`select id, room, title, status from randapp.issues where id = ${call.issue_id} and hotel_id = ${hotel}`;
+  if (!issue || issue.status === "completata") return null;
+
+  // Foto DAL tecnico: si allega alla segnalazione come foto «dopo» (se non c'è già).
+  let photoNote = "";
+  if (numMedia > 0) {
+    const dataUrl = await downloadPhoto(params.get("MediaUrl0"), params.get("MediaContentType0"));
+    if (dataUrl) {
+      await sql`insert into randapp.issue_photos (hotel_id, issue_id, kind, data_url) values (${hotel}, ${issue.id}, 'dopo', ${dataUrl}) on conflict do nothing`;
+      photoNote = "Foto ricevuta dal tecnico.";
+    }
+  }
+
+  const cls = classifyTechnicianReply(body);
+  const arrival = cls.outcome === "confirmed" && cls.time ? arrivalIsoFor(cls.time) : null;
+  const note = [body.slice(0, 1000), photoNote].filter(Boolean).join(" ") || null;
+  await sql`
+    insert into randapp.technician_events (hotel_id, issue_id, technician_id, kind, note, arrival_at)
+    values (${hotel}, ${issue.id}, ${tech.id}, ${cls.outcome}, ${note}, ${arrival}::timestamptz)`;
+  if (arrival) await sql`update randapp.issues set appointment_at = ${arrival}::timestamptz where id = ${issue.id}`;
+
+  if (cls.outcome === "refused") {
+    await sql`select randapp.notify(${hotel}, array['admin','direzione','reception','direttore_congressi'], null,
+      'technician_refused', 'Il tecnico ha rifiutato',
+      ${`${tech.name} · ${issue.title}${issue.room ? " · " + issue.room : ""}: ${body}`.slice(0, 500)},
+      ${"/issues/" + issue.id}, 'normal', ${issue.id}, null)`;
+  }
+
+  // F4: foto della segnalazione al tecnico che risponde, se la chiamata era senza foto.
+  if (!call.media_url) {
+    const [ph] = await sql`select data_url from randapp.issue_photos where issue_id = ${issue.id} and kind = 'prima' order by created_at desc limit 1`;
+    if (ph) {
+      const url = await uploadTechnicianPhoto(hotel, String(issue.id), String(ph.data_url));
+      if (url && (await sendMediaToTechnician(from, ourNumber, url))) {
+        await sql`insert into randapp.technician_events (hotel_id, issue_id, technician_id, kind, media_url) values (${hotel}, ${issue.id}, ${tech.id}, 'photo_sent', ${url})`;
+      }
+    }
+  }
+
+  const reply = cls.outcome === "confirmed"
+    ? `Grazie! Abbiamo registrato la conferma${cls.time ? ` (arrivo alle ${cls.time})` : ""}.`
+    : cls.outcome === "refused"
+    ? "Grazie per la risposta: avvisiamo subito la reception."
+    : "Grazie! Il personale leggerà la tua risposta.";
+  return { reply, issueId: String(issue.id) };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "GET") return Response.json({ ok: true, service: "randapp-whatsapp-inbound" });
   if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
@@ -79,6 +187,15 @@ Deno.serve(async (req: Request) => {
     if (n >= LIMIT) {
       await sql`insert into randapp.whatsapp_inbound (message_sid, hotel_id, from_phone, body, num_media, status) values (${sid}, ${hotel}, ${from}, '', ${numMedia}, 'rate_limited') on conflict do nothing`;
       return twiml("Troppi messaggi ravvicinati. Attendi un minuto e riprova.");
+    }
+
+    // Ramo tecnico (4b.3): un tecnico con una chiamata in attesa sta RISPONDENDO, non
+    // sta aprendo una segnalazione. Vale anche per le risposte di sola foto (testo vuoto).
+    const techReply = await technicianBranch(hotel, from, to, body, numMedia, params);
+    if (techReply) {
+      await sql`insert into randapp.whatsapp_inbound (message_sid, hotel_id, from_phone, body, num_media, status, issue_id)
+                values (${sid}, ${hotel}, ${from}, ${body}, ${numMedia}, 'technician_reply', ${techReply.issueId}) on conflict do nothing`;
+      return twiml(techReply.reply);
     }
 
     if (!body) {
