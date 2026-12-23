@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayStatus } from '../data/planning.js'
+import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayNote, setWorkDayStatus } from '../data/planning.js'
 import { listStaff } from '../data/forms.js'
 import { staffNames } from '../lib/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
@@ -70,6 +70,8 @@ const time = (iso) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit
 export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [editingNote, setEditingNote] = useState(false)
+  const [noteText, setNoteText] = useState('')
   const done = row.status === 'fatto'
   const finish = row.status === 'da_finire'
 
@@ -78,6 +80,20 @@ export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
     setError('')
     try {
       await setWorkDayStatus(row.id, status)
+      await onChanged?.()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveNote = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await setWorkDayNote(row.id, noteText)
+      setEditingNote(false)
       await onChanged?.()
     } catch (e) {
       setError(e.message)
@@ -99,6 +115,7 @@ export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
           {row.category && <small className="muted"> · {row.category}</small>}
           {done && row.status_by_name && <small className="ok-text">Fatto da {row.status_by_name}{row.status_at ? ` · ${time(row.status_at)}` : ''}</small>}
           {finish && <small className="warn-text">Da finire{row.status_by_name ? ` · ${row.status_by_name}` : ''}</small>}
+          {row.note && <small className="muted">Nota: {row.note}</small>}
         </div>
       </div>
       {canUpdate && !done && (
@@ -106,6 +123,20 @@ export function WorkDayRow({ row, canUpdate, onChanged, showDay = false }) {
           <Button disabled={busy} onClick={() => act('annullato')}>Annulla giorno</Button>
           <Button disabled={busy} onClick={() => act(finish ? 'da_fare' : 'da_finire')}>{finish ? 'Da fare' : 'Da finire'}</Button>
           <Button variant="primary" disabled={busy} onClick={() => act('fatto')}>✓ Fatto</Button>
+        </div>
+      )}
+      {canUpdate && !editingNote && (
+        <div className="row">
+          <Button disabled={busy} onClick={() => { setNoteText(row.note || ''); setEditingNote(true) }}>{row.note ? 'Modifica nota' : 'Aggiungi nota'}</Button>
+        </div>
+      )}
+      {canUpdate && editingNote && (
+        <div className="stack">
+          <textarea className="textarea" value={noteText} maxLength={500} onChange={(e) => setNoteText(e.target.value)} aria-label="Nota del giorno" placeholder="Es. rimandato al pomeriggio" />
+          <div className="row">
+            <Button disabled={busy} onClick={() => setEditingNote(false)}>Annulla</Button>
+            <Button variant="primary" disabled={busy} onClick={saveNote}>Salva nota</Button>
+          </div>
         </div>
       )}
       <ErrorText>{error}</ErrorText>
