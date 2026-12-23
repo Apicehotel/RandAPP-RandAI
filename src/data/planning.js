@@ -42,6 +42,21 @@ export async function createWork(hotelId, userId, input) {
   return data
 }
 
+// Modifica del lavoro (descrizione, categoria, assegnatari, giorni): dal server (0059).
+// I giorni invariati mantengono stato, chi e quando; i tolti finiscono nel cestino.
+export async function updateWork(hotelId, id, input) {
+  const { data, error } = await supabase.rpc('planning_work_update', {
+    p_hotel: hotelId,
+    p_work: id,
+    p_description: input.description.trim(),
+    p_category: input.category || null,
+    p_assignee_ids: input.assignee_ids || [],
+    p_days: [...new Set(input.days)].sort(),
+  })
+  if (error) throw new Error('Impossibile modificare il lavoro')
+  return data
+}
+
 // Giorni dei lavori (uno stato per giorno), con descrizione/categoria/assegnatari del lavoro.
 const DAY_COLUMNS =
   'id,hotel_id,work_id,day,status,status_by_name,status_at,planning_works(description,category,assignee_ids)'
