@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getWork, listWorkDays, listWorkDaysOf, setWorkDayStatus } from '../data/planning.js'
+import { deleteWork, getWork, listWorkDays, listWorkDaysOf, setWorkDayStatus } from '../data/planning.js'
 import { listStaff } from '../data/forms.js'
 import { staffNames } from '../lib/forms.js'
 import { useAsync, go } from '../lib/hooks.js'
@@ -29,6 +29,37 @@ export function Stats({ stats }) {
       <div className="card"><span className="stat-num">{stats.today}</span><span className="muted">Oggi</span></div>
       <div className="card"><span className="stat-num warn">{stats.finish}</span><span className="muted">Da finire</span></div>
       <div className="card"><span className="stat-num ok">{stats.done}</span><span className="muted">Fatti oggi</span></div>
+    </div>
+  )
+}
+
+// «Sposta nel cestino»: eliminazione con conferma in due passi (migration 0058).
+// La riga resta ripristinabile per 7 giorni da Impostazioni → Cestino (solo admin).
+export function TrashCard({ text, onDelete, backHref }) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await onDelete()
+      go(backHref)
+    } catch (e) { setError(e.message); setBusy(false) }
+  }
+  return (
+    <div className="card stack">
+      <h2>Cestino</h2>
+      <div className="muted">{text}</div>
+      {!confirm ? (
+        <Button disabled={busy} onClick={() => setConfirm(true)}>Sposta nel cestino</Button>
+      ) : (
+        <div className="row">
+          <Button disabled={busy} onClick={() => setConfirm(false)}>Annulla</Button>
+          <Button variant="primary" disabled={busy} onClick={run}>{busy ? 'Sposto…' : 'Conferma: sposta nel cestino'}</Button>
+        </div>
+      )}
+      <ErrorText>{error}</ErrorText>
     </div>
   )
 }
@@ -167,6 +198,13 @@ export function WorkDetail({ ctx, id }) {
       <div className="list">
         {rows.map((r) => <WorkDayRow key={r.id} row={r} canUpdate={canUpdate} onChanged={reload} showDay />)}
       </div>
+      {canUpdate && (
+        <TrashCard
+          text="Sposta il lavoro nel cestino: per 7 giorni un amministratore può ripristinarlo da Impostazioni → Cestino, poi si elimina per sempre. Vanno nel cestino anche i giorni del lavoro, con i loro stati."
+          onDelete={() => deleteWork(ctx.hotelId, item.id)}
+          backHref="/planning/work"
+        />
+      )}
     </div>
   )
 }
