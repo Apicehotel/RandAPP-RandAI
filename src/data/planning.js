@@ -89,6 +89,13 @@ const flatDay = (r) => ({
   assignee_ids: r.planning_works?.assignee_ids || [],
 })
 
+// Sposta il lavoro (e i suoi giorni) nel cestino di 7 giorni: dal server (0058).
+export async function deleteWork(hotelId, id) {
+  const { data, error } = await supabase.rpc('planning_work_delete', { p_hotel: hotelId, p_work: id })
+  if (error) throw new Error('Impossibile spostare il lavoro nel cestino')
+  return data
+}
+
 // Cambia lo stato di UN giorno (chi e quando li scrive il server).
 export async function setWorkDayStatus(dayId, status) {
   const { data, error } = await supabase.rpc('planning_work_day_set', { p_day: dayId, p_status: status })
@@ -225,6 +232,13 @@ export async function setBookingOp(id, status) {
   if (error) throw new Error(error.message?.includes('controlli') ? error.message : 'Impossibile aggiornare lo stato')
   return data
 }
+// Sposta la prenotazione nel cestino di 7 giorni: dal server (0058).
+export async function deleteBooking(hotelId, id) {
+  const { data, error } = await supabase.rpc('sale_booking_delete', { p_hotel: hotelId, p_booking: id })
+  if (error) throw new Error('Impossibile spostare la prenotazione nel cestino')
+  return data
+}
+
 export async function setBookingCheck(id, kind, state) {
   const { data, error } = await supabase.rpc('sale_booking_set_check', { p_id: id, p_kind: kind, p_state: state })
   if (error) throw new Error('Impossibile aggiornare il controllo')
