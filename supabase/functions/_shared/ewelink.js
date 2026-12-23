@@ -145,6 +145,119 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null
 }
 
+// --- OAuth 2.0 (documentazione ufficiale CoolKit / libreria ufficiale ewelink-api-next) ---
+// Pagina di autorizzazione: https://c2ccdn.coolkit.cc/oauth/index.html con i parametri
+// clientId, redirectUrl, grantType, state, nonce, seq e `authorization` = firma HMAC-SHA256
+// (base64) della stringa "<appId>_<seq>" con l'app secret.
+// Scambio code: POST /v2/user/oauth/token, corpo {redirectUrl, code, grantType} firmato
+// (header Authorization: Sign <firma del corpo>, X-CK-Appid). Risposta: data.at / data.rt.
+// Rinnovo: POST /v2/user/refresh, corpo {rt} firmato allo stesso modo. Risposta: data.at / data.rt.
+// I token NON passano mai da qui in chiaro verso log o risposte: chi chiama li salva nei segreti.
+
+const randomNonce = (size = 8) => {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  const buf = new Uint8Array(size)
+  crypto.getRandomValues(buf)
+  return [...buf].map((b) => chars[b % chars.length]).join('')
+}
+
+export async function buildLoginUrl(cfg, { redirectUrl, state = 'randapp', seq = Date.now(), nonce = randomNonce() } = {}) {
+  const params = {
+    clientId: cfg.appId,
+    redirectUrl,
+    grantType: 'authorization_code',
+    state,
+    nonce,
+    seq: String(seq),
+    showQRCode: false,
+    authorization: await signBody(`${cfg.appId}_${seq}`, cfg.appSecret),
+  }
+  const qs = Object.entries(params).map(([k, v]) => `${k}=${v}`).join('&')
+  return `https://c2ccdn.coolkit.cc/oauth/index.html?${qs}`
+}
+
+// Chiamata firmata (senza token utente): login, scambio code e rinnovo condividono lo schema.
+async function signedPost(cfg, region, path, payload, fetchImpl) {
+  const body = JSON.stringify(payload)
+  const res = await fetchImpl(`${regionHost(region)}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CK-Appid': cfg.appId,
+      Authorization: `Sign ${await signBody(body, cfg.appSecret)}`,
+    },
+    body,
+  })
+  const json = await res.json().catch(() => ({}))
+  if (json.error !== 0 || !json.data?.at) {
+    throw new Error(`Chiamata eWeLink ${path} non riuscita (codice ${json.error ?? res.status})`)
+  }
+  return {
+    accessToken: json.data.at,
+    refreshToken: json.data.rt || null,
+    region: json.data.region || region,
+  }
+}
+
+// Scambia il `code` della callback con access token + refresh token.
+export async function exchangeCode(cfg, { code, redirectUrl, region = 'eu' }, fetchImpl = fetch) {
+  return signedPost(cfg, region, '/v2/user/oauth/token', { redirectUrl, code, grantType: 'authorization_code' }, fetchImpl)
+}
+
+// Rinnova l'access token col refresh token: l'access token dura 30 giorni, il refresh circa 60.
+export async function refreshAccessToken(cfg, { refreshToken, region = 'eu' }, fetchImpl = fetch) {
+  return signedPost(cfg, region, '/v2/user/refresh', { rt: refreshToken }, fetchImpl)
+}
+
+// --- Abbinamento per NOME (regola di Domenico, 2026-12-23) ---
+// I dispositivi arrivano all'account in condivisione (sola lettura) e vengono tolti/ricondivisi
+// nel tempo SEMPRE con lo stesso nome: l'identità stabile è il nome, l'id può cambiare.
+// Abbinamento primario per nome (normalizzato: spazi e maiuscole non contano); se il nome è
+// ambiguo (più sensori in anagrafica con lo stesso nome) o non c'è, ripiego sull'id dispositivo.
+// Un sensore in anagrafica non visto in questo giro NON è un errore: è solo `missing`
+// (in quel momento non condiviso). Una lettura senza sensore è `unmatched`.
+const normName = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+
+export function matchReadingsByName(known, readings) {
+  const byName = new Map()
+  for (const s of known) {
+    const k = normName(s.name)
+    if (!byName.has(k)) byName.set(k, [])
+    byName.get(k).push(s)
+  }
+  const byKey = new Map(known.map((s) => [String(s.device_key), s]))
+  const usedSensors = new Set()
+  const usedReadings = new Set()
+  const pairs = []
+  const ambiguous = []
+
+  const pair = (sensor, reading, via) => {
+    usedSensors.add(sensor)
+    usedReadings.add(reading)
+    pairs.push({ sensor, reading, via, rekey: String(reading.device_key) !== String(sensor.device_key) ? String(reading.device_key) : null })
+  }
+
+  // 1) Nome univoco in anagrafica.
+  for (const r of readings) {
+    const candidates = (byName.get(normName(r.name)) || []).filter((s) => !usedSensors.has(s))
+    if (candidates.length === 1) pair(candidates[0], r, 'name')
+    else if (candidates.length > 1) ambiguous.push(r)
+  }
+  // 2) Ripiego per id dispositivo (nome assente/ambiguo, oppure dispositivo proprio stabile).
+  for (const r of readings) {
+    if (usedReadings.has(r)) continue
+    const s = byKey.get(String(r.device_key))
+    if (s && !usedSensors.has(s)) pair(s, r, 'id')
+  }
+
+  return {
+    pairs,
+    unmatched: readings.filter((r) => !usedReadings.has(r)),
+    missing: known.filter((s) => !usedSensors.has(s)),
+    ambiguous,
+  }
+}
+
 // Relay: un solo canale -> on/off; più canali -> on/off se uguali, "mixed" se diversi.
 export function switchState(params = {}) {
   const channels = Array.isArray(params.switches) ? params.switches.map((s) => s?.switch).filter(Boolean) : []
