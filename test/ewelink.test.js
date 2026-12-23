@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { login, listThings, listThingsByIds, sensorPatch, signBody, switchState, toReading, toReadings } from '../supabase/functions/_shared/ewelink.js'
+import { buildLoginUrl, exchangeCode, login, listThings, listThingsByIds, matchReadingsByName, refreshAccessToken, sensorPatch, signBody, switchState, toReading, toReadings } from '../supabase/functions/_shared/ewelink.js'
 
 const NOW = new Date('2026-11-02T20:00:00Z')
 const thing = (params, extra = {}) => ({ itemType: 1, itemData: { deviceid: '1000abc', name: 'Cella', online: true, params, ...extra } })
@@ -148,6 +148,92 @@ test('recupero per id: POST a lotti di 10, poi itemType 2 se ancora assenti', as
   assert.ok(calls.some((c) => c.body.thingList[0].itemType === 2))
 })
 
+test('OAuth: URL di autorizzazione sulla pagina ufficiale, firmata con "<appId>_<seq>"', async () => {
+  const url = await buildLoginUrl(
+    { appId: 'APP', appSecret: 'SEC' },
+    { redirectUrl: 'https://x.example/functions/v1/ewelink-oauth-callback', state: 'randapp', seq: 1700000000000, nonce: 'abcd1234' },
+  )
+  const u = new URL(url)
+  assert.equal(`${u.origin}${u.pathname}`, 'https://c2ccdn.coolkit.cc/oauth/index.html')
+  assert.equal(u.searchParams.get('clientId'), 'APP')
+  assert.equal(u.searchParams.get('redirectUrl'), 'https://x.example/functions/v1/ewelink-oauth-callback')
+  assert.equal(u.searchParams.get('grantType'), 'authorization_code')
+  assert.equal(u.searchParams.get('state'), 'randapp')
+  assert.equal(u.searchParams.get('seq'), '1700000000000')
+  // La libreria ufficiale concatena i parametri grezzi (niente codifica): la firma base64
+  // va letta dalla stringa grezza, perché URLSearchParams tradurrebbe '+' in spazio.
+  const rawAuth = url.split('&authorization=')[1]
+  assert.equal(rawAuth, createHmac('sha256', 'SEC').update('APP_1700000000000').digest('base64'))
+})
+
+test('OAuth: scambio code firmato, token dalla risposta, nessun segreto negli errori', async () => {
+  const calls = []
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, opts })
+    return reply({ error: 0, data: { at: 'AT', rt: 'RT', region: 'eu' } })
+  }
+  const t = await exchangeCode({ appId: 'APP', appSecret: 'SEC' }, { code: 'CODE', redirectUrl: 'https://x.example/cb', region: 'eu' }, fetchImpl)
+  assert.deepEqual(t, { accessToken: 'AT', refreshToken: 'RT', region: 'eu' })
+  assert.equal(calls[0].url, 'https://eu-apia.coolkit.cc/v2/user/oauth/token')
+  assert.equal(calls[0].opts.headers['X-CK-Appid'], 'APP')
+  assert.equal(calls[0].opts.headers.Authorization, `Sign ${createHmac('sha256', 'SEC').update(calls[0].opts.body).digest('base64')}`)
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { redirectUrl: 'https://x.example/cb', code: 'CODE', grantType: 'authorization_code' })
+  await assert.rejects(
+    () => exchangeCode({ appId: 'A', appSecret: 'S' }, { code: 'C', redirectUrl: 'r', region: 'eu' }, async () => reply({ error: 407 })),
+    (e) => /codice 407/.test(e.message) && !/AT|RT/.test(e.message),
+  )
+})
+
+test('OAuth: rinnovo col refresh token su /v2/user/refresh', async () => {
+  const calls = []
+  const t = await refreshAccessToken({ appId: 'APP', appSecret: 'SEC' }, { refreshToken: 'RT0', region: 'us' }, async (url, opts) => {
+    calls.push({ url, opts })
+    return reply({ error: 0, data: { at: 'AT1', rt: 'RT1' } })
+  })
+  assert.equal(calls[0].url, 'https://us-apia.coolkit.cc/v2/user/refresh')
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { rt: 'RT0' })
+  assert.deepEqual(t, { accessToken: 'AT1', refreshToken: 'RT1', region: 'us' })
+})
+
+const sensor = (device_key, name, hotel_id = 'hotelgio') => ({ id: `id-${device_key}`, hotel_id, device_key, name })
+const reading = (device_key, name) => ({ device_key, name, temperature: 5, humidity: 50, switch_state: null, online: true, last_seen: NOW.toISOString() })
+
+test('abbinamento per nome: stesso nome e id nuovo -> rekey sulla riga esistente', () => {
+  const m = matchReadingsByName([sensor('old1', 'Cella frigo')], [reading('new9', 'Cella frigo')])
+  assert.equal(m.pairs.length, 1)
+  assert.equal(m.pairs[0].via, 'name')
+  assert.equal(m.pairs[0].rekey, 'new9')
+  assert.equal(m.unmatched.length, 0)
+  assert.equal(m.missing.length, 0)
+})
+
+test('abbinamento per nome: normalizza spazi e maiuscole; id uguale -> nessun rekey', () => {
+  const m = matchReadingsByName([sensor('a1', 'Sonda  Cantina')], [reading('a1', 'sonda cantina')])
+  assert.equal(m.pairs.length, 1)
+  assert.equal(m.pairs[0].rekey, null)
+})
+
+test('abbinamento: nome non visto = missing (non errore), lettura senza sensore = unmatched', () => {
+  const m = matchReadingsByName(
+    [sensor('a1', 'Cella'), sensor('a2', 'Sparito')],
+    [reading('a1', 'Cella'), reading('zz', 'Sconosciuto')],
+  )
+  assert.equal(m.pairs.length, 1)
+  assert.deepEqual(m.missing.map((s) => s.name), ['Sparito'])
+  assert.deepEqual(m.unmatched.map((r) => r.name), ['Sconosciuto'])
+})
+
+test('abbinamento: nome ambiguo in anagrafica -> ripiego per id, mai a caso', () => {
+  const known = [sensor('a1', 'Sonda', 'hotelgio'), sensor('a2', 'Sonda', 'chocohotel')]
+  const m = matchReadingsByName(known, [reading('a2', 'Sonda')])
+  assert.equal(m.pairs.length, 1)
+  assert.equal(m.pairs[0].sensor.device_key, 'a2')
+  assert.equal(m.pairs[0].via, 'id')
+  const m2 = matchReadingsByName(known, [reading('a9', 'Sonda')])
+  assert.equal(m2.pairs.length, 0)
+  assert.equal(m2.unmatched.length, 1)
+})
+
 test('la funzione sync protegge la chiamata e non scrive in modalità prova', () => {
   const src = readFileSync(new URL('../supabase/functions/ewelink-sync/index.ts', import.meta.url), 'utf8')
   assert.match(src, /x-sync-secret/)
@@ -162,7 +248,7 @@ import { missingSensors, syncHealth, agoText } from '../src/lib/sensors.js'
 test('eWeLink: solo lettura (login + elenco/recupero dispositivi, nessun comando)', () => {
   const src = ['supabase/functions/_shared/ewelink.js', 'supabase/functions/ewelink-sync/index.ts'].map((f) => readFileSync(f, 'utf8')).join('\n')
   const paths = [...src.matchAll(/\/v2\/[A-Za-z0-9/_-]+/g)].map((m) => m[0])
-  assert.deepEqual([...new Set(paths)].sort(), ['/v2/device/thing', '/v2/user/login'])
+  assert.deepEqual([...new Set(paths)].sort(), ['/v2/device/thing', '/v2/user/login', '/v2/user/oauth/token', '/v2/user/refresh'])
   // POST: login + recupero specificato (GET elenco). Niente /status di comando né switch on/off.
   assert.ok(!/\/v2\/device\/thing\/status/.test(src))
   assert.ok(!/(control|switch)['"`]?\s*:\s*['"]on['"]/.test(src.replace(/switch_state|\.switch\b/g, '')))
