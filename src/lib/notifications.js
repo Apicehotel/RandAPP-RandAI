@@ -8,10 +8,13 @@ export const KINDS = [
   { id: 'issue_urgent', label: 'Segnalazione urgente', icon: 'alert', group: 'Operatività' },
   { id: 'issue_assigned', label: 'Segnalazione assegnata a me', icon: 'user', group: 'Operatività' },
   { id: 'intervention_assigned', label: 'Intervento assegnato a me', icon: 'wrench', group: 'Operatività' },
+  { id: 'technician_refused', label: 'Il tecnico ha rifiutato', icon: 'wrench', group: 'Operatività' },
+  { id: 'technician_no_reply', label: 'Tecnico non ha risposto', icon: 'wrench', group: 'Operatività' },
   { id: 'work_assigned', label: 'Lavoro assegnato a me', icon: 'wrench', group: 'Planning' },
   { id: 'sensor_alert', label: 'Sensore in allerta', icon: 'thermo', group: 'Sensori' },
   { id: 'sensor_stale', label: 'Sensori che non arrivano più', icon: 'thermo', group: 'Sensori' },
   { id: 'sync_stopped', label: 'Sincronizzazione sensori ferma', icon: 'thermo', group: 'Sensori' },
+  { id: 'chat_dm', label: 'Messaggio diretto in chat', icon: 'chat', group: 'Chat' },
   { id: 'weather_alert', presentOnly: true, label: 'Meteo operativo', icon: 'alert', group: 'Operatività' },
 ]
 export const kindOf = (id) => KINDS.find((k) => k.id === id) || { id, label: 'Notifica', icon: 'alert', group: '' }
