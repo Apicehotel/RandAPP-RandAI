@@ -2,7 +2,6 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { bottomNavFor, initialsFor, isActivePath } from '../lib/permissions.js'
 import { hotelById } from '../lib/hotels.js'
 import { logout } from '../lib/auth.js'
-import Drawer from './Drawer.jsx'
 import HotelPicker from './HotelPicker.jsx'
 import { countUnread } from '../data/notifications.js'
 import { useUnread } from '../lib/hooks.js'
@@ -12,6 +11,7 @@ import OutboxBanner from './OutboxBanner.jsx'
 
 const UrgentAlert = lazy(() => import('./UrgentAlert.jsx')) // a richiesta: non pesa sull'avvio
 const RoomReadyAlert = lazy(() => import('./RoomReadyAlert.jsx'))
+const Drawer = lazy(() => import('./Drawer.jsx')) // a richiesta, come gli avvisi: il menu non pesa sull'avvio
 import { applyPalette } from '../lib/palette.js'
 import { useKeyboardOpen } from '../lib/use-keyboard.js'
 
@@ -28,6 +28,12 @@ export default function Shell({ route, ctx, onLogout, onSwitchHotel, onChangeHot
   // Ogni struttura ha la sua palette: cambia con la struttura scelta.
   useEffect(() => { applyPalette(ctx.hotelId) }, [ctx.hotelId])
   const unread = useUnread(() => countUnread(ctx.hotelId, ctx.userId), [ctx.hotelId, ctx.userId])
+  // Il contatore chat si carica solo quando serve (come il suono notifiche):
+  // il modulo chat non deve pesare sul bundle di avvio.
+  const chatUnread = useUnread(
+    () => import('../data/chat.js').then((m) => m.countChatUnread(ctx.hotelId)),
+    [ctx.hotelId],
+  )
   // Suono notifica scelto dall'utente quando arriva una notifica nuova con l'app aperta
   // (comportamento HotelGio): mai al primo caricamento, solo se il contatore cresce.
   const prevUnread = useRef(null)
@@ -94,14 +100,19 @@ export default function Shell({ route, ctx, onLogout, onSwitchHotel, onChangeHot
         })}
       </nav>
 
-      <Drawer
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        ctx={ctx}
-        route={route}
-        onSwitchHotel={() => setPickerOpen(true)}
-        onLogout={async () => { await logout(); onLogout() }}
-      />
+      {menuOpen && (
+        <Suspense fallback={null}>
+          <Drawer
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            ctx={ctx}
+            route={route}
+            badges={{ chat: chatUnread }}
+            onSwitchHotel={() => setPickerOpen(true)}
+            onLogout={async () => { await logout(); onLogout() }}
+          />
+        </Suspense>
+      )}
       <HotelPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}

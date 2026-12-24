@@ -1,0 +1,21 @@
+/* Chat interna (0064–0067): stili delle funzioni media/reazioni/azioni.
+   Questo file si carica CON la schermata Chat (modulo a richiesta), non
+   all'avvio: le regole di base (.chat-…) stanno in src/ui/base.css. */
+
+.chat-img { max-width: 100%; border-radius: 8px; display: block; margin-bottom: 4px; }
+.chat-voice { display: flex; align-items: center; gap: var(--gap-tight); }
+.chat-voice audio { max-width: 210px; height: 36px; }
+.chat-deleted { font-style: italic; color: var(--text-2); }
+.chat-selected { outline: 2px solid var(--accent); }
+.chat-quote { display: block; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; }
+.chat-quote-name { display: block; font-size: var(--fs-xs); font-weight: 600; }
+.chat-reactions { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 4px; }
+.chat-row.mine .chat-reactions { justify-content: flex-end; }
+.chat-chip { border: 1px solid var(--border); background: var(--surface-2); color: inherit; border-radius: 999px; padding: 2px 8px; font-size: var(--fs-sm); cursor: pointer; }
+.chat-chip.mine { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.chat-actionbar { display: flex; gap: var(--gap-tight); flex-wrap: wrap; align-items: center; margin-top: var(--gap); }
+.chat-banner { display: flex; gap: var(--gap-tight); align-items: center; margin-top: var(--gap); }
+.chat-preview-media { max-width: 160px; max-height: 120px; border-radius: 8px; }
+.chat-rec-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.chat-typing { margin-top: var(--gap); font-style: italic; }
+.chat-search { margin-bottom: var(--gap); }

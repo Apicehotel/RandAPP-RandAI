@@ -109,6 +109,7 @@ export function menuGroupsFor(permissions) {
       label: 'Principale',
       items: [
         { id: 'home', label: 'Home', path: '/home', icon: 'home', perm: null },
+        { id: 'chat', label: 'Chat', path: '/chat', icon: 'chat', perm: null },
         { id: 'operations', label: 'Operatività', path: '/operations', icon: 'list', perm: OPERATIONS_ANY },
       ],
     },

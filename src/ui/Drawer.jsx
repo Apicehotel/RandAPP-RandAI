@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { initialsFor, menuGroupsFor, roleLabel } from '../lib/permissions.js'
 import { hotelById } from '../lib/hotels.js'
+import { badgeText } from '../lib/notifications.js'
 import Appearance from './Appearance.jsx'
 import { Icon } from './kit.jsx'
 
 // Menu laterale che si apre dal cerchio del profilo.
-export default function Drawer({ open, onClose, ctx, route, onSwitchHotel, onLogout }) {
+// `badges`: conteggi da mostrare sulle voci (chiave = id voce), es. i non letti della Chat.
+export default function Drawer({ open, onClose, ctx, route, onSwitchHotel, onLogout, badges = {} }) {
   const closeRef = useRef(null)
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export default function Drawer({ open, onClose, ctx, route, onSwitchHotel, onLog
                 >
                   <Icon name={item.icon} size={20} />
                   <span>{item.label}</span>
+                  {badges[item.id] > 0 && <span className="chat-badge drawer-badge">{badgeText(badges[item.id])}</span>}
                 </a>
               ))}
             </section>

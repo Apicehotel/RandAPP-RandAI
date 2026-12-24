@@ -738,3 +738,21 @@ a.card.issue { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 /* «Vai al contenuto»: visibile solo con la tastiera */
 .skip-link { position: absolute; left: var(--pad-page); top: -100px; z-index: 100; padding: 8px 14px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-text); border: 0; font-weight: 650; }
 .skip-link:focus-visible { top: calc(var(--safe-top) + 6px); }
+
+/* Chat interna (migrazione 0064): elenco conversazioni, bolle, campo di scrittura. */
+.chat-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
+.drawer-link .chat-badge { margin-left: auto; }
+.chat-when { font-size: var(--fs-xs); }
+.chat-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-person { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.chat-msgs { display: flex; flex-direction: column; gap: 6px; margin-top: var(--gap); }
+.chat-day { align-self: center; margin: 6px 0 2px; font-size: var(--fs-xs); }
+.chat-row { display: flex; }
+.chat-row.mine { justify-content: flex-end; }
+.chat-bubble { max-width: 78%; padding: 8px 12px; border-radius: var(--radius); background: var(--surface-2); overflow-wrap: break-word; }
+.chat-row.mine .chat-bubble { background: var(--accent); color: var(--accent-text); }
+.chat-who { display: block; font-size: var(--fs-xs); font-weight: 600; margin-bottom: 2px; }
+.chat-body { white-space: pre-wrap; }
+.chat-time { display: block; font-size: var(--fs-xs); opacity: .65; text-align: right; margin-top: 2px; }
+.chat-form { display: flex; gap: var(--gap-tight); align-items: flex-end; margin-top: var(--gap); }
+.chat-form textarea { flex: 1; min-width: 0; }

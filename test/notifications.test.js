@@ -14,10 +14,14 @@ test('ogni tipo del database ha un nome in app, e viceversa', () => {
   const sql47 = readFileSync('supabase/migrations/0047_weather_alert_kind.sql', 'utf8')
   const list47 = sql47.match(/add constraint notifications_kind_check check \(kind in \(([\s\S]*?)\)\)/)[1]
   for (const m of list47.matchAll(/'([a-z_]+)'/g)) dbKinds.add(m[1])
+  // La 0064 sostituisce di nuovo il vincolo aggiungendo 'chat_dm' (chat interna).
+  const sql64 = readFileSync('supabase/migrations/0064_chat_interna.sql', 'utf8')
+  const list64 = sql64.match(/add constraint notifications_kind_check check \(kind in \(([\s\S]*?)\)\)/)[1]
+  for (const m of list64.matchAll(/'([a-z_]+)'/g)) dbKinds.add(m[1])
   dbKinds.delete('test')
   assert.deepEqual([...dbKinds].sort(), KINDS.map((k) => k.id).sort())
   assert.equal(kindOf('boh').label, 'Notifica')
-  assert.deepEqual(kindGroups().map((g) => g.name), ['Task', 'Operatività', 'Planning', 'Sensori'])
+  assert.deepEqual(kindGroups().map((g) => g.name), ['Task', 'Operatività', 'Planning', 'Sensori', 'Chat'])
 })
 
 test('i canali dell\'app sono quelli del database', () => {
