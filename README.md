@@ -1,5 +1,23 @@
 # RandAPP-RandAI
 
+## Verifica e ricollegamento RandAI — 25 dicembre 2026
+
+La destinazione è il progetto Supabase **RandApp dedicato** e lo schema `randapp`.
+RandAI legge i sensori della struttura selezionata con la sessione dell'utente e il
+permesso `sensors.view`: «sensori di questa struttura» non deve recuperare la
+procedura di numerazione camere. Riepilogo, interruttori e letture non aggiornate
+usano le misure eWeLink del nuovo progetto; stagione, soglie e freschezza (30 minuti)
+sono condivise con la schermata Sensori. Una riga mai letta non diventa recente
+perché è stata modificata la sua anagrafica. Gli errori di lettura restano errori.
+
+Il trasferimento dello storico avverrà **alla fine**, con backup, export e import
+verificato: **HotelGio è la fonte ufficiale dei dati**. Da MultiHotel si recuperano
+funzioni utili, senza sommare automaticamente uno storico alternativo.
+Inventario e limiti: [confronto delle funzioni](docs/PORTING_2026-12-25.md).
+
+Vite è fissato alla versione corretta `8.3.7` per GHSA-p4f5-76q4-ffq7; la CI esegue
+anche `npm audit --audit-level=high` prima dei test e del build.
+
 RandApp: app **multi-hotel** per la gestione operativa delle strutture (Hotel Giò, Choco Hotel, Hotel Il Brigantino).
 È la riscrittura da zero della vecchia app `Apicehotel-Manutenzione`: stessa idea, ma leggera e con una sola base pulita.
 Per ora funziona: **login con PIN, scelta struttura, permessi per ruolo, Home operativa e Segnalazioni**.
