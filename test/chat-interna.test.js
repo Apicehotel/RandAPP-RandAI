@@ -166,3 +166,21 @@ test('client: rotta chat, voce di menu con badge, kind nelle notifiche', () => {
   const notif = readFileSync(new URL('../src/lib/notifications.js', import.meta.url), 'utf8')
   assert.ok(notif.includes("{ id: 'chat_dm'"), 'il tipo chat_dm ha nome e gruppo in app')
 })
+
+test('0068: i gruppi si aprono alle altre strutture, canale e DM invariati', () => {
+  const sql68 = readFileSync(new URL('../supabase/migrations/0068_chat_gruppi_cross_hotel.sql', import.meta.url), 'utf8')
+  // Lettura: per i gruppi basta partecipare; canale/DM restano sulla struttura.
+  assert.ok(sql68.includes("t.kind = 'gruppo' and exists"), 'il gruppo si legge da partecipante, anche esterno')
+  assert.ok(sql68.includes("randapp.is_hotel_member(t.hotel_id) and (t.kind = 'channel'"), 'canale e DM legati alla struttura ospitante')
+  assert.ok(sql68.includes('using (randapp.chat_can_read(id))'), 'la RLS elenco usa la stessa regola')
+  // Lista v4: gruppi esterni elencati e etichettati con la struttura ospitante.
+  assert.ok(sql68.includes('host_hotel_id text, host_hotel_name text'), 'colonne della struttura ospitante')
+  assert.ok(sql68.includes("t.kind = 'gruppo' and t.hotel_id <> p_hotel"), 'i gruppi esterni entrano in elenco')
+  // Membri: basta un’iscrizione attiva qualsiasi; candidati da tutte le strutture.
+  assert.ok(sql68.includes('randapp.chat_group_candidates(text)'), 'RPC candidati cross-hotel')
+  assert.ok(!sql68.includes("where m.hotel_id = p_hotel and m.auth_user_id = u"), 'creazione gruppo non più limitata alla stessa struttura')
+  assert.ok(sql68.includes('grant execute on function randapp.chat_group_candidates(text) to authenticated'))
+  // Le DM restano tra la stessa struttura: chat_open_dm e chat_colleagues non si toccano.
+  assert.ok(!sql68.includes('chat_open_dm'), 'DM non toccate dalla 0068')
+  assert.ok(!sql68.includes('create or replace function randapp.chat_colleagues'), 'colleghi DM non toccati')
+})
