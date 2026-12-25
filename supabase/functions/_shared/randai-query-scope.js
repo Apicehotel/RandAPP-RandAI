@@ -119,7 +119,7 @@ export function isRandAIActionRequest(query) {
 // camera/sezione (riconoscimento/numerazione: «212 è Jazz o Wine? E la 1101?»),
 // senza altri termini di contenuto che la procedura non copre. Fail-closed: nel
 // dubbio la procedura non viene presentata e l'esito resta no_approved_knowledge.
-const RANDAI_GENERIC_WORDS = new Set(['camera', 'camere', 'stanza', 'stanze', 'room', 'rooms', 'piano', 'piani'])
+const RANDAI_GENERIC_WORDS = new Set(['camera', 'camere', 'stanza', 'stanze', 'room', 'rooms', 'piano', 'piani', 'struttura', 'strutture', 'hotel', 'albergo', 'alberghi', 'gio'])
 const RANDAI_SECTION_WORDS = new Set(['jazz', 'wine'])
 const RANDAI_QUESTION_WORDS = new Set([
   'cosa', 'come', 'dove', 'quando', 'perche', 'quale', 'quali', 'quanto', 'quanta', 'quanti', 'quante',
@@ -181,7 +181,7 @@ export function scoreRandAIProcedure(procedure, query) {
 // sensori stessi: «acqua calda» contiene «cald» e agganciava i sensori via RPC.
 export function isRandAISensorContextQuery(query) {
   const text = normalizeRandAIQuery(query)
-  return isRandAIClimateQuery(query) || /\b(sensor|sond)/.test(text)
+  return isRandAIClimateQuery(query) || /\b(sensor|sond|interruttor|relay)/.test(text)
 }
 
 export function filterSensorsBySection(sensors, section) {

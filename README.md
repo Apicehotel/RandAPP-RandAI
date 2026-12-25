@@ -1,9 +1,27 @@
 # RandAPP-RandAI
 
+## Verifica e ricollegamento RandAI — 25 dicembre 2026
+
+La destinazione è il progetto Supabase **RandApp dedicato** e lo schema `randapp`.
+RandAI legge i sensori della struttura selezionata con la sessione dell'utente e il
+permesso `sensors.view`: «sensori di questa struttura» non deve recuperare la
+procedura di numerazione camere. Riepilogo, interruttori e letture non aggiornate
+usano le misure eWeLink del nuovo progetto; stagione, soglie e freschezza (30 minuti)
+sono condivise con la schermata Sensori. Una riga mai letta non diventa recente
+perché è stata modificata la sua anagrafica. Gli errori di lettura restano errori.
+
+Il trasferimento dello storico avverrà **alla fine**, con backup, export e import
+verificato: **HotelGio è la fonte ufficiale dei dati**. Da MultiHotel si recuperano
+funzioni utili, senza sommare automaticamente uno storico alternativo.
+Inventario e limiti: [confronto delle funzioni](docs/PORTING_2026-12-25.md).
+
+Vite è fissato alla versione corretta `8.3.7` per GHSA-p4f5-76q4-ffq7; la CI esegue
+anche `npm audit --audit-level=high` prima dei test e del build.
+
 RandApp: app **multi-hotel** per la gestione operativa delle strutture (Hotel Giò, Choco Hotel, Hotel Il Brigantino).
 È la riscrittura da zero della vecchia app `Apicehotel-Manutenzione`: stessa idea, ma leggera e con una sola base pulita.
 Per ora funziona: **login con PIN, scelta struttura, permessi per ruolo, Home operativa e Segnalazioni**.
-**RandAI è predisposto ma in pausa**: la chat c'è già (quinto posto della barra) ma il campo di scrittura è spento.
+**RandAI è collegato al servizio del progetto dedicato**: la chat (quinto posto della barra) si abilita con `VITE_FEATURE_RANDAI=true`; i modelli generativi restano spenti.
 
 ## Lavoro con più strumenti AI
 Su questo repo lavorano insieme **Claude, Cursor e Codex**. Regole in [`AGENTS.md`](./AGENTS.md), stato corrente in [`docs/STATO.md`](./docs/STATO.md), **come standardizzare** (ruoli, categorie, migrazioni, sicurezza, layout) in [`docs/STANDARD.md`](./docs/STANDARD.md).
@@ -201,8 +219,8 @@ Ogni errore (richiesta al server fallita, script rotto, accesso che non va, vari
 - Codice: `src/lib/errorlog.js` (raccolta, pulizia dei segreti, `classify()` = il verdetto), richieste intercettate in `src/lib/supabase.js`, accesso in `src/lib/auth.js`, schermata `src/screens/ErrorLog.jsx`. Tabella `randapp.app_errors` (migrazioni 0020–0022), scrittura solo con `log_client_error()`, lettura solo admin, cancellazione dopo 30 giorni (job `randapp-errors-cleanup`).
 - Mai dentro: PIN, token, chiavi (vengono tolti prima di salvare/inviare). Per aggiungere una regola di verdetto: `classify()` e il suo test in `test/errorlog.test.js`.
 
-## RandAI (in pausa)
-Il punto d'ingresso è `src/randai/`. La **chat** (`RandAI.jsx`, rotta `/randai`, pulsante in basso) è sempre raggiungibile e si carica solo quando la apri; con `VITE_FEATURE_RANDAI` spento mostra il messaggio "in pausa" e il campo è disabilitato. Il collegamento al servizio è tutto in `src/randai/client.js` (`askRandAI`, per ora lancia "non ancora collegato"): per accenderlo si sostituisce solo quella funzione. Tutto il codice di RandAI vive in quella cartella.
+## RandAI (attivazione per ambiente)
+Il punto d'ingresso è `src/randai/`. La **chat** (`RandAI.jsx`, rotta `/randai`, pulsante in basso) è sempre raggiungibile e si carica solo quando la apri; con `VITE_FEATURE_RANDAI` spento mostra il messaggio "in pausa" e il campo è disabilitato. Il collegamento al servizio è tutto in `src/randai/client.js` (`askRandAI` / `askRandAIDetailed`): usa la sessione vera dell'utente e il servizio `randai-assistant`. Le azioni passano dal gateway con conferma umana. La parte pura e testabile del contratto è in `src/lib/randai.js`.
 
 ## Struttura
 ```
@@ -217,7 +235,7 @@ src/data/              accesso ai dati (sempre filtrato per hotel_id)
 src/screens/           Login, Home (riepilogo), Operatività, Segnalazioni, Interventi, Planning (hub, Lavori, Sale), Task (hub, Avvisi Urgenti, Promemoria), Magazzino, Rifornimento, Housekeeping, Sensori, Nuova segnalazione/intervento, Profilo
 src/assets/logos/      loghi (ApiceHotel e strutture)
 src/ui/                tokens.css (colori/dimensioni), base.css, Shell (barra + header), Drawer (menu), componenti
-src/randai/            RandAI (predisposto, spento)
+src/randai/            chat RandAI e client dei servizi dedicati
 supabase/migrations/   schema database con RLS
 supabase/functions/    randapp-pin-auth (login con PIN lato server), ewelink-sync (lettore eWeLink), notify-dispatch (invio notifiche), _shared (logica comune)
 scripts/               create-user, check-bundle
@@ -287,7 +305,7 @@ Obiettivo: oggi nessun modello a pagamento obbligatorio; intanto si **raccolgono
 - **Percorso unico** (`src/lib/ai.js`): regole → storico → modello **locale** (spento) → **cloud** (spento, solo se serve e c'è budget). Ogni risposta registra il gradino: la quota locale deve salire nel tempo (si vede in Impostazioni → IA).
 - **Registro** (`randapp.ai_interactions`, `ai_feedback`; scrive solo `ai_log`, 120 righe/ora per persona): ogni "Casi simili" mostrato, il giudizio Sì/No e la **scelta della persona** quando invia una segnalazione (testo → categoria e urgenza, `source = human`). Numeri di telefono ed email vengono tolti **sul client e di nuovo sul server** (`ai_scrub`). Mai PIN, token, chiavi.
 - **Esempi verificati**: Impostazioni → IA → "Scarica esempi verificati (.jsonl)" (`ai_training_export`, solo admin): giudizi positivi, correzioni, scelte umane + storico dei casi chiusi (circa 600). Sono la materia prima per allenare un modello locale.
-- **Chat RandAI**: resta spenta (`askRandAI` non collegato). Quando si collega, deve passare dal percorso unico e registrare con `logAi`.
+- **Chat RandAI**: collegata a `randai-assistant`, abilitabile con `VITE_FEATURE_RANDAI`; gli scambi sono registrati con `logAi`. I modelli generativi restano spenti.
 - Regole per l'allenamento futuro: solo esempi verificati da persone, a lotti e con prova su casi noti prima dell'uso; niente allenamento automatico; il modello locale gira su una macchina nostra (da decidere), non su Supabase.
 
 ### Numero WhatsApp: lo scrive ciascuno

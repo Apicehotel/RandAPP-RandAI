@@ -1,4 +1,6 @@
 // Logica pura di Sensori e relay.
+import { DEFAULT_SETTINGS, STALE_MINUTES, isStale, thresholdsFor, sensorState } from '../../supabase/functions/_shared/sensor-rules.js'
+export { DEFAULT_SETTINGS, STALE_MINUTES, isStale, thresholdsFor, sensorState }
 
 export const SENSOR_KINDS = [
   { id: 'temperatura', label: 'Temperatura' },
@@ -10,9 +12,6 @@ export const SWITCH_LABELS = { on: 'Acceso', off: 'Spento', mixed: 'Misto' }
 export const switchLabel = (s) => SWITCH_LABELS[s] || 'Sconosciuto'
 
 // Dato "vecchio": nessun aggiornamento da più di 30 minuti (o mai).
-export const STALE_MINUTES = 30
-export const isStale = (sensor, now = Date.now()) =>
-  !sensor.last_seen || now - new Date(sensor.last_seen).getTime() > STALE_MINUTES * 60 * 1000
 
 export const SENSOR_ROLES = [
   { id: 'ambiente', label: 'Ambiente', hint: 'Solo le soglie scritte a mano' },
@@ -23,32 +22,8 @@ export const SEASONS = [
   { id: 'inverno', label: 'Inverno' },
   { id: 'estate', label: 'Estate' },
 ]
-export const DEFAULT_SETTINGS = { season: 'inverno', winter_min: 20, summer_max: 18, fridge_max: 0 }
 export const seasonLabel = (id) => SEASONS.find((s) => s.id === id)?.label || id
 
-const has = (v) => v !== null && v !== undefined && v !== ''
-
-// Soglie che valgono ORA per un sensore: { min, max } (null = nessun limite).
-export function thresholdsFor(sensor, settings = DEFAULT_SETTINGS) {
-  const cfg = { ...DEFAULT_SETTINGS, ...(settings || {}) }
-  if (sensor.role === 'motore') {
-    return cfg.season === 'estate' ? { min: null, max: Number(cfg.summer_max) } : { min: Number(cfg.winter_min), max: null }
-  }
-  if (sensor.role === 'frigo') return { min: null, max: Number(cfg.fridge_max) }
-  return { min: has(sensor.alert_min) ? Number(sensor.alert_min) : null, max: has(sensor.alert_max) ? Number(sensor.alert_max) : null }
-}
-
-// Stato per colore/etichetta: 'allerta' | 'offline' | 'ok'
-export function sensorState(sensor, now = Date.now(), settings = DEFAULT_SETTINGS) {
-  if (!sensor.online || isStale(sensor, now)) return 'offline'
-  if (sensor.kind === 'temperatura' && has(sensor.temperature)) {
-    const t = Number(sensor.temperature)
-    const { min, max } = thresholdsFor(sensor, settings)
-    if (max !== null && t > max) return 'allerta'
-    if (min !== null && t < min) return 'allerta'
-  }
-  return 'ok'
-}
 export const STATE_LABELS = { ok: 'Regolare', allerta: 'In allerta', offline: 'Non aggiornato' }
 
 const TEMP_FORMAT = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })

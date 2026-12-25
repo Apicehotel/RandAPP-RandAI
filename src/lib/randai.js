@@ -103,10 +103,12 @@ function formatSensor(sensor) {
   const parts = [name]
   const t = fmtNum(sensor.temperature)
   if (t !== null) parts.push(`${t} ${sensor.unit || '°C'}`)
-  if (sensor.humidity) parts.push(`umidità ${sensor.humidity}%`)
+  if (sensor.kind === 'relay') parts.push(({ on: 'Acceso', off: 'Spento', mixed: 'Misto' })[sensor.switch_state] || 'Stato sconosciuto')
+  if (sensor.humidity !== null && sensor.humidity !== undefined && sensor.humidity !== '') parts.push(`umidità ${sensor.humidity}%`)
   parts.push(sensor.online ? 'online' : 'OFFLINE')
   if (sensor.alert) parts.push('IN ALLERTA')
   if (sensor.stale) parts.push('dato non aggiornato')
+  if (sensor.missing) parts.push('lettura mancante')
   return parts.join(' · ')
 }
 
@@ -151,6 +153,11 @@ export function formatAssistantReply(payload) {
   if (!payload || payload.ok !== true) return NO_KNOWLEDGE_TEXT
   if (payload.found !== true) return payload.reason === 'actions_not_enabled' ? ACTIONS_NOT_ENABLED_TEXT : NO_KNOWLEDGE_TEXT
   const blocks = []
+  if (payload.sensorSummary) {
+    const s = payload.sensorSummary
+    blocks.push(s.total === 0 ? 'Nessun dispositivo registrato per questa richiesta nella struttura selezionata.' : `${s.total} dispositivi: ${s.current} con letture attuali, ${s.outdated} da verificare, ${s.alert} in allerta.`)
+    if (s.total > 0 && !(payload.sensors || []).length && s.filtered) blocks.push(s.filtered === 'outdated' ? 'Nessun dispositivo non aggiornato.' : 'Nessun dispositivo in allerta.')
+  }
   for (const item of payload.memory || []) blocks.push(formatMemoryItem(item))
   if (payload.procedure) blocks.push(formatProcedure(payload.procedure))
   if (payload.hvacDiagnostic) blocks.push(formatHvac(payload.hvacDiagnostic))

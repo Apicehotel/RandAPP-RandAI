@@ -15,6 +15,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildHvacDiagnostic, inferHvacMode, selectHvacZone } from "../_shared/hvac-routing.js";
 import { detectRandAIIntent, detectRandAISection, filterSensorsBySection, isRandAIActionRequest, isRandAIClimateQuery, isRandAISensorContextQuery, randAIQueryTopicWords, resolveRandAIQuery, scoreRandAIProcedure } from "../_shared/randai-query-scope.js";
 import { buildContextQuery, clientContextSummary, sanitizeOperationalContext } from "../_shared/randai-operational-context.js";
+import { isRandAISensorOverviewQuery, readRandAISensors } from "../_shared/randai-sensor-context.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -54,7 +55,7 @@ async function resolveHvacDiagnostic(hotelId: string, query: string) {
   if (!resolved?.zone) return null;
   const deviceIds = [...new Set([resolved.zone.switch_device_id, ...(resolved.zone.temperature_device_ids || [])].filter(Boolean))];
   const { data: sensorRows, error: sensorError } = deviceIds.length
-    ? await admin.from("sensors").select("device_key,name,temperature,online,switch_state,alert_min,alert_max,last_seen").in("device_key", deviceIds)
+    ? await admin.from("sensors").select("device_key,name,temperature,online,switch_state,alert_min,alert_max,last_seen").eq("hotel_id", hotelId).in("device_key", deviceIds)
     : { data: [], error: null };
   if (sensorError) return null;
   const liveSensors = (sensorRows || []).map((s: any) => ({
@@ -130,21 +131,25 @@ Deno.serve(async (req: Request) => {
     // rifiutate lì. Qui la risposta è pulita e dichiarata, mai una risposta di conoscenza
     // fuori fuoco e mai una scrittura (eval 6.4, Q11).
     if (isRandAIActionRequest(effectiveQuery)) return json({ ok: true, found: false, reason: "actions_not_enabled", intent, section, resolvedQuery: effectiveQuery, operationalContext });
-    const [memoryResult, sensorResult, rawHvacDiagnostic] = await Promise.all([
-      admin.rpc("randai_search_memory", { p_hotel_id: hotelId, p_query: effectiveQuery, p_limit: 3 }),
-      admin.rpc("randai_sensor_context", { p_hotel_id: hotelId, p_query: effectiveQuery }),
+    const sensorOverview = intent !== "location" && isRandAISensorOverviewQuery(effectiveQuery);
+    const [memoryResult, sensorContext, rawHvacDiagnostic] = await Promise.all([
+      sensorOverview ? Promise.resolve({ data: [], error: null }) : admin.rpc("randai_search_memory", { p_hotel_id: hotelId, p_query: effectiveQuery, p_limit: 3 }),
+      intent !== "location" && isRandAISensorContextQuery(effectiveQuery) ? readRandAISensors(client, hotelId, effectiveQuery) : Promise.resolve({ allowed: true, sensors: [] }),
       // La diagnostica di zona è una risposta solo per domande di clima (fan coil, aria
       // condizionata, temperature…): per gli altri temi con numero camera — es. «acqua
       // calda 212», che è idraulica — senza conoscenza approvata l'esito onesto è
       // no_approved_knowledge e la diagnostica non viene nemmeno calcolata (eval 6.4, Q6).
-      intent === "location" || !isRandAIClimateQuery(effectiveQuery) ? Promise.resolve(null) : resolveHvacDiagnostic(hotelId, effectiveQuery),
+      intent === "location" || sensorOverview || !isRandAIClimateQuery(effectiveQuery) ? Promise.resolve(null) : resolveHvacDiagnostic(hotelId, effectiveQuery),
     ]);
     if (memoryResult.error) throw memoryResult.error;
-    const rawSensors = sensorResult.error ? [] : (sensorResult.data || []);
+    if (!sensorContext.allowed) return json({ ok: false, error: "forbidden" }, 403);
+    const rawSensors = sensorContext.sensors || [];
     // Sensori di temperatura solo per domande di clima/sensori: «acqua calda» contiene
     // «cald» e li agganciava via RPC anche fuori tema (eval 6.4, Q6).
     const sensors = intent === "location" || !isRandAISensorContextQuery(effectiveQuery) ? [] : filterSensorsBySection(rawSensors, section);
     const hvacDiagnostic = rawHvacDiagnostic && (!section || rawHvacDiagnostic.section === section) ? rawHvacDiagnostic : null;
+    // Un riepilogo sensori usa le misure vere prima di cercare procedure o memorie.
+    if (sensorOverview) return json({ ok: true, found: true, source: "live_sensor_context", intent, section, resolvedQuery: effectiveQuery, operationalContext, sensors, sensorSummary: sensorContext.sensorSummary, procedure: null, memory: [], history: [], equipment: [], documents: [] });
     const memory = intent === "location" ? [] : (memoryResult.data || []);
     if (memory.length > 0) return json({ ok: true, found: true, source: "verified_memory", intent, section, resolvedQuery: effectiveQuery, operationalContext, memory: memory.map((item: any) => ({ id:item.id, hotelId:item.hotel_id, equipmentId:item.equipment_id, area:item.area, category:item.category, symptom:item.symptom, errorCode:item.error_code, cause:item.cause, solution:item.solution, confidence:item.confidence, confirmationCount:item.confirmation_count, failureCount:item.failure_count, sourceLabel:item.source_label, lastConfirmedAt:item.last_confirmed_at })), sensors, hvacDiagnostic, procedure:null, equipment:[], history:[], documents:[] });
 
