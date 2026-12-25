@@ -5,16 +5,18 @@ import { stripTypeScriptTypes } from 'node:module'
 
 const root = new URL('../supabase/functions/', import.meta.url)
 
-async function handlerWith({ allowed = true, readError = null } = {}) {
+async function handlerWith({ allowed = true, readError = null, hvac = false } = {}) {
   const filters = []
-  const rows = [{ hotel_id: 'hotelgio', name: 'Sonda reale', active: true, kind: 'temperatura', temperature: 22, online: true, last_seen: new Date().toISOString() }]
-  const query = table => {
-    const out = { data: table === 'sensors' ? rows : {}, error: readError }
+  const rows = [{ hotel_id: 'hotelgio', device_key: 'temp-1', name: 'Sonda reale', active: true, kind: 'temperatura', temperature: 22, online: true, last_seen: new Date().toISOString() }]
+  const query = (table, dataOverride) => {
+    let data = dataOverride || (table === 'sensors' ? rows : table === 'sensor_settings' ? {} : [])
+    const out = () => ({ data, error: readError })
     const chain = {
-      select() { return this }, order() { return this },
-      eq(key, value) { filters.push([table, key, value]); return this },
-      maybeSingle: async () => out,
-      then: (resolve, reject) => Promise.resolve(out).then(resolve, reject),
+      select() { return this }, order() { return this }, limit() { return this },
+      eq(key, value) { filters.push([table, key, value]); if (Array.isArray(data)) data = data.filter(row => row[key] === value); return this },
+      in(key, values) { if (Array.isArray(data)) data = data.filter(row => values.includes(row[key])); return this },
+      maybeSingle: async () => out(),
+      then: (resolve, reject) => Promise.resolve(out()).then(resolve, reject),
     }
     return chain
   }
@@ -25,8 +27,14 @@ async function handlerWith({ allowed = true, readError = null } = {}) {
   }
   const membership = { select() { return this }, eq() { return this }, maybeSingle: async () => ({ data: { active: true } }) }
   const admin = {
-    from(table) { assert.equal(table, 'hotel_memberships', 'nessun recupero di procedure per un riepilogo sensori'); return membership },
-    rpc() { assert.fail('Le memorie non devono bloccare la lettura sensori') },
+    from(table) {
+      if (table === 'hotel_memberships') return membership
+      assert.equal(hvac, true, 'nessun recupero di procedure per un riepilogo sensori')
+      if (table === 'randai_hvac_zones') return query(table, [{ active: true, hotel_id: 'hotelgio', zone_id: 'wine-test', section: 'wine', room_numbers: [212], temperature_device_ids: ['temp-1'] }])
+      if (table === 'sensors') return query(table, [...rows, { ...rows[0], hotel_id: 'chocohotel', temperature: 99 }])
+      return query(table, [])
+    },
+    rpc() { assert.equal(hvac, true, 'Le memorie non devono bloccare la lettura sensori'); return Promise.resolve({ data: [], error: null }) },
   }
   let handler
   globalThis.__randSensorTest = { createClient: (_url, key) => key === 'service-test' ? admin : client }
@@ -63,4 +71,12 @@ test('handler reale: errore dati esplicito, non una procedura fuori tema', async
   const response = await handler(new Request('https://example.test', { method: 'POST', body: JSON.stringify({ hotel_id: 'hotelgio', query: 'Sensori' }) }))
   assert.equal(response.status, 500)
   assert.equal((await response.json()).error, 'randai_unavailable')
+})
+
+test('diagnostica HVAC: stesso device_key in due hotel non mescola le misure', async () => {
+  const { handler } = await handlerWith({ hvac: true })
+  const response = await handler(new Request('https://example.test', { method: 'POST', body: JSON.stringify({ hotel_id: 'hotelgio', query: 'Fan coil Wine camera 212: temperatura?' }) }))
+  assert.equal(response.status, 200)
+  const out = await response.json()
+  assert.equal(out.hvacDiagnostic.temperatures[0].temperature, 22)
 })

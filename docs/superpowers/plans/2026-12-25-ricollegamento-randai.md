@@ -1,6 +1,6 @@
 # Ricollegamento RandAI e trasferimento funzioni Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Rendere RandAI coerente con i dati e i permessi del Supabase dedicato RandApp, recuperando dalle vecchie app soltanto comportamenti verificati.
 
@@ -49,10 +49,10 @@
 
 **Interfaces:** input `{hotel_id, query, context_query?}` invariato; output `sensors` compatibile con `formatAssistantReply`; dati da `randapp.sensors` e `sensor_settings`, con hotel e permessi reali.
 
-- [ ] Scrivere test che riproducono la domanda reale, letture assenti/vecchie, soglie stagionali e separazione per hotel.
-- [ ] Eseguire i test e osservare il fallimento prima della correzione.
-- [ ] Collegare il recupero alle misure attuali rispettando `sensors.view`, evitando copie di dati e nuove tabelle.
-- [ ] Eseguire i test mirati, i controlli di sintassi Edge e `npm test`.
+- [x] Scrivere test che riproducono la domanda reale, letture assenti/vecchie, soglie stagionali e separazione per hotel.
+- [x] Eseguire i test e osservare il fallimento prima della correzione.
+- [x] Collegare il recupero alle misure attuali rispettando `sensors.view`, evitando copie di dati e nuove tabelle.
+- [x] Eseguire i test mirati, i controlli di sintassi Edge e `npm test`.
 
 ### Task 2: Pertinenza delle procedure approvate
 
@@ -60,9 +60,9 @@
 
 **Interfaces:** `scoreRandAIProcedure(procedure, query)` mantiene tipo di ritorno e comportamento delle procedure tecniche pertinenti.
 
-- [ ] Aggiungere i casi reali con `struttura` e nome hotel, più i casi validi di riconoscimento camere.
-- [ ] Verificare il fallimento, poi escludere i soli riferimenti generici dal punteggio tecnico.
-- [ ] Verificare anche Q6 acqua calda, Q7 clima e Q11 azioni già coperti.
+- [x] Aggiungere i casi reali con `struttura` e nome hotel, più i casi validi di riconoscimento camere.
+- [x] Verificare il fallimento, poi escludere i soli riferimenti generici dal punteggio tecnico.
+- [x] Verificare anche Q6 acqua calda, Q7 clima e Q11 azioni già coperti.
 
 ### Task 3: Verifica delle funzioni da conservare e dei collegamenti mancanti
 
@@ -70,17 +70,17 @@
 
 **Interfaces:** riusare i servizi già portati (`randai-operational-priority`, `randai-issue-workspace`, gateway con conferma), preservandone i contratti.
 
-- [ ] Confrontare servizi pubblicati MultiHotel/HotelGio con quelli RandApp: recupero conoscenza, sensori, WhatsApp, urgenze, planning, offline e housekeeping.
-- [ ] Per ogni voce registrare: già portata e verificata / collegamento da completare / dipendenza esterna da configurare / esclusa con motivo.
-- [ ] Implementare solo adattamenti con sorgente e verifica disponibili; registrare separatamente i trasferimenti che richiedono dati ufficiali o prove hardware.
-- [ ] Aggiornare README e STATO con i risultati effettivi e i limiti.
+- [x] Confrontare servizi pubblicati MultiHotel/HotelGio con quelli RandApp: recupero conoscenza, sensori, WhatsApp, urgenze, planning, offline e housekeeping.
+- [x] Per ogni voce registrare: già portata e verificata / collegamento da completare / dipendenza esterna da configurare / esclusa con motivo.
+- [x] Implementare solo adattamenti con sorgente e verifica disponibili; registrare separatamente i trasferimenti che richiedono dati ufficiali o prove hardware.
+- [x] Aggiornare README e STATO con i risultati effettivi e i limiti.
 
 ### Task 4: Collaudo e consegna
 
-- [ ] Eseguire `npm run check` con le dipendenze del lockfile, e controllare il risultato CI del ramo.
-- [ ] Riesaminare il diff e provare dall'app Vercel le domande sensori, camere, clima, dati mancanti e cambio struttura dopo la pubblicazione autorizzata del servizio.
-- [ ] Consegnare PR e stato di ciò che è pubblicato rispetto a ciò che resta nel ramo.
-- [ ] Non dichiarare conclusa l'intera migrazione con i soli test del primo blocco.
+- [x] Eseguire `npm run check` con le dipendenze del lockfile, e controllare il risultato CI del ramo.
+- [x] Riesaminare il diff e provare dall'app Vercel le domande sensori, camere, clima, dati mancanti e cambio struttura dopo la pubblicazione autorizzata del servizio.
+- [x] Consegnare PR e stato di ciò che è pubblicato rispetto a ciò che resta nel ramo.
+- [x] Non dichiarare conclusa l'intera migrazione con i soli test del primo blocco.
 
 ## Fase finale separata: storico ufficiale HotelGio
 
@@ -91,7 +91,7 @@ Solo dopo il collaudo funzionale: backup origine e destinazione, export coerente
 
 - Autorizzazione utente a proseguire ed eseguire le correzioni mentre dorme; import storico rinviato alla fine.
 - Sicurezza: Vite 8.3.7, audit CI aggiunto, audit locale 0 vulnerabilità.
-- Task 1–2: implementati; test mirati e del vero handler superati. Intera suite 578/578, build e budget bundle superati.
+- Task 1–2: implementati; test mirati e del vero handler superati. Intera suite 579/579, build e budget bundle superati.
 - Revisione indipendente: tre rilievi corretti con test osservati prima fallire e poi passare (domanda tecnica con sonda, relay privo di stato, richiesta mista sensori/interruttori).
 - Task 3: inventario verificato salvato in `docs/PORTING_2026-12-25.md`; niente trasferimenti impliciti dello storico né sovrascrittura UI degli altri strumenti.
-- Task 4: PR, CI remota e verifica del servizio pubblicato ancora da registrare.
+- Task 4: PR #181, prima CI verde; servizio v9 pubblicato e provato dal vivo. Frontend/Vite in PR, nessun merge. Aggiunto test di isolamento HVAC con device_key duplicato: RED→GREEN; versione finale v9 pubblicata e collaudata online.

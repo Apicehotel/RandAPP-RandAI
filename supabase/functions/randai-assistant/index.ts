@@ -55,7 +55,7 @@ async function resolveHvacDiagnostic(hotelId: string, query: string) {
   if (!resolved?.zone) return null;
   const deviceIds = [...new Set([resolved.zone.switch_device_id, ...(resolved.zone.temperature_device_ids || [])].filter(Boolean))];
   const { data: sensorRows, error: sensorError } = deviceIds.length
-    ? await admin.from("sensors").select("device_key,name,temperature,online,switch_state,alert_min,alert_max,last_seen").in("device_key", deviceIds)
+    ? await admin.from("sensors").select("device_key,name,temperature,online,switch_state,alert_min,alert_max,last_seen").eq("hotel_id", hotelId).in("device_key", deviceIds)
     : { data: [], error: null };
   if (sensorError) return null;
   const liveSensors = (sensorRows || []).map((s: any) => ({
